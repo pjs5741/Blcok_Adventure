@@ -67,6 +67,7 @@ public class GameManager : MonoBehaviour
             {
                 if (!CoopSession.TutorialShown) { TutorialOverlay.Create(canvas.transform); CoopSession.TutorialShown = true; }
             }
+            //--- 2026-07-23 5페이지 인트로 오버레이는 게임 시작 시 최초 1회만(원복). 상황별 학습은 ContextTutorial이 담당.
             else TutorialOverlay.ShowOnce(canvas.transform);
         }
 

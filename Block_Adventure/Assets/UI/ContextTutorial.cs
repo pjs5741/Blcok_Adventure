@@ -29,27 +29,31 @@ public class ContextTutorial : MonoBehaviour
     GameObject _root;
     Text _title, _body;
 
-    public static bool WasShown(string key) => PlayerPrefs.GetInt(KeyPrefix + key, 0) == 1;
+    //--- 2026-07-23 "평생 1회"(PlayerPrefs) → "한 런에 1회"(static)로 변경. 새 게임(Run.StartNew)마다 리셋되어 매 판 다시 봄.
+    // static이라 씬 전환엔 유지되고, 앱 재시작/새 게임 시 초기화. 협동은 여전히 미표시.
+    static readonly System.Collections.Generic.HashSet<string> _shownThisRun = new System.Collections.Generic.HashSet<string>();
 
-    //--- 상황 발생 지점에서 호출. key별 평생 1회. worldPos 중심 worldRadius 반경만 밝게 남김.
+    public static bool WasShown(string key) => _shownThisRun.Contains(key);
+
+    //--- 새 런 시작 시 호출 → 이번 판에서 다시 뜨게 초기화
+    public static void ResetForNewRun() => _shownThisRun.Clear();
+
+    //--- 상황 발생 지점에서 호출. key별 이번 런 1회. worldPos 중심 worldRadius 반경만 밝게 남김.
     public static void Show(string key, Vector3 worldPos, float worldRadius, string title, string body)
     {
         if (CoopSession.Active) return;   // 협동: 일시정지가 상대 대기를 유발 → 미표시
-        if (WasShown(key)) return;
-        PlayerPrefs.SetInt(KeyPrefix + key, 1);   // 큐 진입 즉시 소진 처리(같은 턴 중복 방지)
-        PlayerPrefs.Save();
+        if (!_shownThisRun.Add(key)) return;   // 이미 이번 런에서 봄 (Add=false면 중복 → 스킵. 같은 턴 중복도 방지)
 
         if (_inst == null) _inst = new GameObject("ContextTutorial").AddComponent<ContextTutorial>();
         _inst._queue.Enqueue((worldPos, worldRadius, title, body));
         if (!_inst._showing) _inst.Next();
     }
 
-    // [TEST] 다시 보고 싶을 때 (타이틀 옵션 등에서 호출 가능)
+    // [TEST] 다시 보고 싶을 때 (타이틀 옵션/에디터 메뉴 등에서 호출)
     public static void ResetAll()
     {
-        foreach (var k in new[] { "match", "lineclear", "gray", "freeze", "timebomb", "pivot" })
-            PlayerPrefs.DeleteKey(KeyPrefix + k);
-        //--- 2026-07-15 인트로 튜토리얼(TutorialOverlay, "tutorialSeen")도 함께 초기화 — 리셋 한 번으로 전부 다시 뜨게
+        _shownThisRun.Clear();   //--- 2026-07-23 이번 런 컨텍스트 튜토 기록 초기화
+        //--- 인트로 오버레이(TutorialOverlay, "tutorialSeen")는 여전히 평생 1회(PlayerPrefs) → 함께 초기화
         PlayerPrefs.DeleteKey("tutorialSeen");
         PlayerPrefs.Save();
     }

@@ -40,5 +40,6 @@ public static class Run
         };
         mapState = MapState.GenerateRandom();
         gridSnapshot = null;
+        ContextTutorial.ResetForNewRun();   //--- 2026-07-23 컨텍스트 튜토리얼: 새 런마다 다시 보이게(한 판 1회)
     }
 }

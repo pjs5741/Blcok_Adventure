@@ -66,7 +66,8 @@ public static class MonsterRegistry
             attackInterval = 1,  // 보스: 매 턴 공격
             enrage = true,       //--- 2026-07-09 체력 50% 이하 광폭화(줄추가 2개)
             //--- 2026-07-16 전용 픽셀아트 (일반 몹 0.65보다 크게 — 보스감. 눈보고 조정)
-            animPath = "MonsterAnim/Boss/BossController", artScale = 0.9f
+            //--- 2026-07-21 커서 발 위치가 아래로 내려간 것 보정(위로 올림). 눈보고 값 조정.
+            animPath = "MonsterAnim/Boss/BossController", artScale = 0.9f, spawnYOffset = 1.5f
         },
     };
 

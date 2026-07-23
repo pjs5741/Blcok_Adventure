@@ -185,6 +185,7 @@ public partial class BlockGrid
                 if (!IsValidIndex(nx, ny)) continue;
                 AddTelegraphCell(new Vector2Int(nx, ny), FxTuning.I.devourMarkColor);
             }
+        Debug.Log($"[Telegraph] 삼키기 예고 마커 {_telegraphMarks.Count}개 (중심 {_devourCenter.x},{_devourCenter.y})");   //--- 2026-07-23 [진단] 확인 후 삭제
     }
 
     //--- 2026-07-13 오염 예고: "작은 원 범위 spots군데" — 오염 가능한 블록 칸을 중심으로 각각 원 범위에 보라 마커.
@@ -224,6 +225,7 @@ public partial class BlockGrid
                     AddTelegraphCell(cell, FxTuning.I.corruptMarkColor);
                 }
         }
+        Debug.Log($"[Telegraph] 오염 예고 마커 {_telegraphMarks.Count}개 ({n}군데)");   //--- 2026-07-23 [진단] 확인 후 삭제
     }
 
     void AddTelegraphCell(Vector2Int cell, Color color)

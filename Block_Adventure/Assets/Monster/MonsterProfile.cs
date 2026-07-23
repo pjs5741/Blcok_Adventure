@@ -22,4 +22,6 @@ public class MonsterProfile
     //--- 2026-07-14 전용 아트: Resources 경로의 AnimatorController (null이면 placeholder 유지). artScale=기존 크기 대비 보정
     public string animPath;
     public float artScale = 1f;
+    //--- 2026-07-21 아트 크기 차이(센터 피벗)로 발 위치가 어긋날 때 Y 보정. 보스처럼 큰 몹은 위로(+) 올림.
+    public float spawnYOffset = 0f;
 }

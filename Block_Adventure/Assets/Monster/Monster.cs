@@ -108,6 +108,7 @@ public class Monster : MonoBehaviour
                 _baseColor = Color.white;   // 픽셀아트는 원색 그대로 (틴트 구분용 색 제거)
                 if (spriteRenderer != null) spriteRenderer.color = _baseColor;
                 transform.localScale *= p.artScale;
+                if (p.spawnYOffset != 0f) transform.position += new Vector3(0f, p.spawnYOffset, 0f);   //--- 2026-07-21 크기 보정에 따른 발위치 Y 보정(보스 등)
                 _artApplied = true;
             }
         }
@@ -122,6 +123,8 @@ public class Monster : MonoBehaviour
         _burnStacks = 0;
         _poisonOrder = -1; _burnOrder = -1; _debuffSeq = 0;
         _devourTimes = 0;   //--- 2026-07-15 전투 단위 삼키기 성장 초기화(재사용 대비)
+        //--- 2026-07-21 재사용(RespawnMonster) 시 사망 페이드아웃으로 내려간 알파 원복
+        foreach (var sr in GetComponentsInChildren<SpriteRenderer>(true)) { var c = sr.color; c.a = 1f; sr.color = c; }
         _attackCountdown = Mathf.Max(1, attackInterval);
         if (_intentCooldown == null) _intentCooldown = new int[System.Enum.GetValues(typeof(MonsterIntent)).Length];
         else System.Array.Clear(_intentCooldown, 0, _intentCooldown.Length);
@@ -404,10 +407,27 @@ public class Monster : MonoBehaviour
         if (countdownText != null) countdownText.text = turns.ToString();
     }
 
-    // 인텐트 아이콘 호버 툴팁 갱신 (지금은 아이콘이 임시 무지개 공통 → 종류는 툴팁으로 구분)
+    //--- 2026-07-23 인텐트별 아이콘 캐시. Resources/IntentIcons/<enum이름>.png. 없으면 무지개 placeholder.
+    static readonly System.Collections.Generic.Dictionary<MonsterIntent, Sprite> _intentSprites
+        = new System.Collections.Generic.Dictionary<MonsterIntent, Sprite>();
+    static Sprite IntentSprite(MonsterIntent intent)
+    {
+        if (_intentSprites.TryGetValue(intent, out var s)) return s;
+        s = Resources.Load<Sprite>($"IntentIcons/{intent}");   // SelfCleanse 등 아직 없는 건 null
+        _intentSprites[intent] = s;
+        return s;
+    }
+
+    // 인텐트 아이콘 + 호버 툴팁 갱신
     void RefreshIntent()
     {
         if (intentTip == null) return;
+        //--- 2026-07-23 인텐트별 실제 아이콘 반영(없으면 무지개 placeholder 유지)
+        if (intentIcon != null)
+        {
+            var sp = IntentSprite(CurrentIntent);
+            intentIcon.sprite = sp != null ? sp : PlaceholderSprite.Rainbow;
+        }
         intentTip.title = IntentTitle(CurrentIntent);
         intentTip.body = IntentDesc(CurrentIntent);
         //--- 2026-07-09 광폭화 중 줄추가는 개수 강화 안내
@@ -458,16 +478,21 @@ public class Monster : MonoBehaviour
         //--- 2026-07-03 데미지 숫자 팝업(sin 아치)
         FloatingDamage.Spawn(transform.position + Vector3.up * Tuning.DamagePopupYOffset, damage, Color.white);
 
+        //--- 2026-07-21 [버그픽스] 죽는 데미지면 피격/넉백 트리거(Hit)를 걸지 않고 바로 사망 → death 트리거만 남아
+        // AnyState→Death 전이가 확실히 발동. (기존: Hit(damage)의 hit/knockBack 트리거가 death와 같은 프레임에 걸려
+        // Death 진입이 씹히고 Idle로 남던 문제 — 슬라임 죽을 때 idle만 통통 튀던 원인)
+        if (currentHp <= 0)
+        {
+            Die();
+            return;
+        }
+
         Hit(damage);
         // UpdateUI 즉시 갱신 제거 → Update()에서 체력바 보간 (2026-07-01)
         StartCoroutine(HitEffect());
 
-        if (currentHp <= 0)
-        {
-            Die();
-        }
         //--- 2026-07-09 광폭화: 체력 비율 최초 통과 시 1회 발동
-        else if (_canEnrage && !_enraged && currentHp <= maxHp * Tuning.EnrageHpRatio)
+        if (_canEnrage && !_enraged && currentHp <= maxHp * Tuning.EnrageHpRatio)
         {
             StartCoroutine(EnrageRoutine());
         }
@@ -564,7 +589,22 @@ public class Monster : MonoBehaviour
             var st = animator.GetCurrentAnimatorStateInfo(0);
             return (st.IsName("Death") && st.normalizedTime >= 1f) || guard > 3f;   // 무한대기 방지
         });
-        //--- 2026-07-15 SetActive(false) 전에 내려야 함 (비활성 순간 이 코루틴이 중단되어 이후 줄이 실행되지 않음)
+
+        //--- 2026-07-21 데스 애니 마지막(쓰러진) 프레임에서 알파 페이드아웃 → 툭 사라지는 대신 스르륵 소멸.
+        // 페이드 끝날 때까지 _deathPlaying 유지 → 데드 페이즈가 완전히 사라진 뒤에 보상창을 띄움.
+        // (비루핑 클립이라 애니가 마지막 프레임을 계속 고정 → 알파만 내려도 흔들림 없음)
+        var deathSrs = GetComponentsInChildren<SpriteRenderer>(true);
+        float ft = 0f;
+        const float fadeDur = 0.45f;
+        while (ft < 1f)
+        {
+            ft += Time.deltaTime / fadeDur;
+            float a = 1f - Mathf.Clamp01(ft);
+            foreach (var sr in deathSrs) { if (sr == null) continue; var c = sr.color; c.a = a; sr.color = c; }
+            yield return null;
+        }
+
+        //--- SetActive(false) 전에 내려야 함 (비활성 순간 이 코루틴이 중단되어 이후 줄이 실행되지 않음)
         _deathPlaying = false;
         gameObject.SetActive(false);
     }
