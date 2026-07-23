@@ -85,15 +85,6 @@ public class RewardCard : MonoBehaviour
         _descName.raycastTarget = false;
     }
 
-    //--- 2026-07-09 UIBuilder.NewUI와 완전 중복이라 공용 헬퍼로 통합 (리팩토링)
-    // GameObject NewUI(string name, Transform parent, params System.Type[] comps)
-    // {
-    //     var go = new GameObject(name, comps);
-    //     go.layer = LayerMask.NameToLayer("UI");
-    //     go.transform.SetParent(parent, false);
-    //     return go;
-    // }
-
     void Update()
     {
         if (_artHost == null || _artHost.childCount == 0) return;

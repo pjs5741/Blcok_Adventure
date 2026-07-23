@@ -56,13 +56,8 @@ public class Monster : MonoBehaviour
     [SerializeField] protected string castStateName = "Cast_Attack";      //--- 2026-07-09 특수패턴(판조작) 시전 애니 상태명(클립은 리소스 작업 때)
 
     public MonsterIntent CurrentIntent { get; private set; }
-    //--- 2026-06-30 인텐트를 텍스트 → 이미지(임시 무지개 placeholder) + 호버 툴팁(효과 설명)으로 변경
-    protected Image intentIcon;
-    protected TooltipTarget intentTip;
-    protected Text countdownText;   //--- 2026-06-30 공격까지 남은 턴 수 (인텐트 아래)
-    //--- 2026-06-30 독/화상 디버프 배지 (아이콘 + 우하단 숫자)
-    protected GameObject _poisonBadge, _burnBadge;
-    protected Text _poisonCount, _burnCount;
+    //--- 2026-07-23 인텐트 아이콘/카운트다운/디버프 배지 UI는 MonsterHud로 분리(전투 로직과 표시 분리)
+    protected MonsterHud _hud = new MonsterHud();
 
     protected virtual void Start()
     {
@@ -71,7 +66,7 @@ public class Monster : MonoBehaviour
         //--- 2026-06-26 피벗 연출 중 카메라 휩쓸림 방지 + 뒤집은 후 간격 유지용 헬퍼 부착
         _pivotActor = GetComponent<PivotActor>();
         if (_pivotActor == null) _pivotActor = gameObject.AddComponent<PivotActor>();
-        SetupIntentIcon();
+        _hud.Build(GetComponentInChildren<Canvas>());   //--- 2026-07-23 머리 위 HUD(인텐트/카운트다운/배지) 구성
         ApplyNodeProfile();   // 현재 노드 타입에 맞는 몬스터 프로필 적용 (HP/색/패턴풀)
         Init();
     }
@@ -236,124 +231,7 @@ public class Monster : MonoBehaviour
         yield return new WaitForSeconds(Tuning.DotTickPause);
     }
 
-    void SetupIntentIcon()
-    {
-        Canvas canvas = GetComponentInChildren<Canvas>();
-        if (canvas == null)
-        {
-            Debug.LogWarning($"{gameObject.name}: 인텐트용 Canvas 자식 없음");
-            return;
-        }
-
-        // 월드 스페이스 캔버스에서 호버(툴팁) 동작하도록 레이캐스터 + 카메라 보장
-        if (canvas.GetComponent<GraphicRaycaster>() == null) canvas.gameObject.AddComponent<GraphicRaycaster>();
-        if (canvas.renderMode == RenderMode.WorldSpace && canvas.worldCamera == null) canvas.worldCamera = Camera.main;
-
-        Transform existing = canvas.transform.Find("IntentIcon");
-        if (existing != null)
-        {
-            intentIcon = existing.GetComponent<Image>();
-            intentTip = existing.GetComponent<TooltipTarget>();
-            return;
-        }
-
-        GameObject iconObj = new GameObject("IntentIcon", typeof(RectTransform), typeof(Image), typeof(TooltipTarget));
-        iconObj.transform.SetParent(canvas.transform, false);
-
-        intentIcon = iconObj.GetComponent<Image>();
-        intentIcon.sprite = PlaceholderSprite.Rainbow;   // 임시: 실제 인텐트 아이콘 PNG 넣기 전까지 무지개 placeholder
-        intentIcon.preserveAspect = true;
-        intentTip = iconObj.GetComponent<TooltipTarget>();
-
-        RectTransform rt = iconObj.GetComponent<RectTransform>();
-        rt.anchorMin = new Vector2(0.5f, 0.5f);
-        rt.anchorMax = new Vector2(0.5f, 0.5f);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.anchoredPosition = new Vector2(0, 40);
-        rt.sizeDelta = new Vector2(48, 48);
-
-        // 공격까지 남은 턴 숫자 — 인텐트 아이콘 우하단(독/화상 배지와 동일한 위치 규칙)
-        GameObject cdObj = new GameObject("Countdown", typeof(RectTransform), typeof(Text));
-        cdObj.transform.SetParent(iconObj.transform, false);
-        countdownText = cdObj.GetComponent<Text>();
-        countdownText.font = UIFont.Bold;
-        countdownText.fontSize = 22;
-        countdownText.alignment = TextAnchor.LowerRight;
-        countdownText.color = Color.white;
-        countdownText.raycastTarget = false;
-        countdownText.horizontalOverflow = HorizontalWrapMode.Overflow;
-        countdownText.verticalOverflow = VerticalWrapMode.Overflow;
-        RectTransform cdrt = cdObj.GetComponent<RectTransform>();
-        cdrt.anchorMin = cdrt.anchorMax = new Vector2(1f, 0f);   // 우하단
-        cdrt.pivot = new Vector2(1f, 0f);
-        cdrt.anchoredPosition = new Vector2(6, -4);
-        cdrt.sizeDelta = new Vector2(40, 26);
-
-        // 상태(독/화상) 배지 — 아이콘 이미지 + 우하단 숫자 + 호버 툴팁. 인텐트 옆에 나란히.
-        _poisonBadge = CreateDebuffBadge(canvas.transform, 3, new Vector2(50, 40), out _poisonCount);  // 독=독약
-        _burnBadge   = CreateDebuffBadge(canvas.transform, 2, new Vector2(98, 40), out _burnCount);    // 화상=화염
-        RefreshStatus();
-    }
-
-    // 디버프 배지 생성: 아이콘 + 우하단 숫자 텍스트 + 호버 툴팁
-    GameObject CreateDebuffBadge(Transform parent, int colorID, Vector2 anchoredPos, out Text countText)
-    {
-        GameObject b = new GameObject("DebuffBadge", typeof(RectTransform), typeof(Image), typeof(TooltipTarget));
-        b.transform.SetParent(parent, false);
-        var img = b.GetComponent<Image>();
-        var icon = BlockColors.Icon(colorID);
-        img.sprite = icon != null ? icon : PlaceholderSprite.Rainbow;
-        img.preserveAspect = true;
-        img.raycastTarget = true;   // 호버용
-
-        var tip = b.GetComponent<TooltipTarget>();
-        tip.title = BlockColors.Name(colorID);
-        tip.body = BlockColors.Desc(colorID);
-        var rt = b.GetComponent<RectTransform>();
-        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.anchoredPosition = anchoredPos;
-        rt.sizeDelta = new Vector2(Tuning.BadgeSize, Tuning.BadgeSize);   //--- 2026-07-01 버프/디버프 공용 크기
-
-        GameObject c = new GameObject("Count", typeof(RectTransform), typeof(Text));
-        c.transform.SetParent(b.transform, false);
-        countText = c.GetComponent<Text>();
-        countText.font = UIFont.Bold;
-        countText.fontSize = 22;
-        countText.alignment = TextAnchor.LowerRight;
-        countText.color = Color.white;
-        countText.raycastTarget = false;
-        countText.horizontalOverflow = HorizontalWrapMode.Overflow;
-        countText.verticalOverflow = VerticalWrapMode.Overflow;
-        var crt = c.GetComponent<RectTransform>();
-        crt.anchorMin = crt.anchorMax = new Vector2(1f, 0f);   // 아이콘 우하단
-        crt.pivot = new Vector2(1f, 0f);
-        crt.anchoredPosition = new Vector2(6, -4);             // 살짝 바깥쪽
-        crt.sizeDelta = new Vector2(40, 26);
-        return b;
-    }
-
-    void RefreshStatus()
-    {
-        // 활성 디버프를 "걸린 순서(왼쪽부터)"로 빈틈없이 배치
-        const float baseX = 50f, y = 40f;
-        float spacing = Tuning.BadgeSpacing;   //--- 2026-07-01 버프/디버프 공용 간격
-
-        var active = new System.Collections.Generic.List<(int order, GameObject badge, Text count, int stacks)>();
-        if (_poisonStacks > 0 && _poisonBadge != null) active.Add((_poisonOrder, _poisonBadge, _poisonCount, _poisonStacks));
-        if (_burnStacks > 0 && _burnBadge != null) active.Add((_burnOrder, _burnBadge, _burnCount, _burnStacks));
-        active.Sort((a, b) => a.order.CompareTo(b.order));
-
-        if (_poisonBadge != null) _poisonBadge.SetActive(false);
-        if (_burnBadge != null) _burnBadge.SetActive(false);
-
-        for (int i = 0; i < active.Count; i++)
-        {
-            active[i].badge.SetActive(true);
-            ((RectTransform)active[i].badge.transform).anchoredPosition = new Vector2(baseX + i * spacing, y);
-            if (active[i].count != null) active[i].count.text = active[i].stacks.ToString();
-        }
-    }
+    void RefreshStatus() => _hud.SetStatus(_poisonStacks, _poisonOrder, _burnStacks, _burnOrder);
 
     public void PickIntent()
     {
@@ -402,70 +280,11 @@ public class Monster : MonoBehaviour
     }
 
     //--- 2026-06-30 공격까지 남은 턴 수 표시 (인텐트 아래). GameManager가 매 턴 갱신.
-    public void SetAttackCountdown(int turns)
-    {
-        if (countdownText != null) countdownText.text = turns.ToString();
-    }
+    //--- 공격까지 남은 턴 수 표시(HUD에 위임). GameManager가 매 턴 갱신.
+    public void SetAttackCountdown(int turns) => _hud.SetCountdown(turns);
 
-    //--- 2026-07-23 인텐트별 아이콘 캐시. Resources/IntentIcons/<enum이름>.png. 없으면 무지개 placeholder.
-    static readonly System.Collections.Generic.Dictionary<MonsterIntent, Sprite> _intentSprites
-        = new System.Collections.Generic.Dictionary<MonsterIntent, Sprite>();
-    static Sprite IntentSprite(MonsterIntent intent)
-    {
-        if (_intentSprites.TryGetValue(intent, out var s)) return s;
-        s = Resources.Load<Sprite>($"IntentIcons/{intent}");   // SelfCleanse 등 아직 없는 건 null
-        _intentSprites[intent] = s;
-        return s;
-    }
-
-    // 인텐트 아이콘 + 호버 툴팁 갱신
-    void RefreshIntent()
-    {
-        if (intentTip == null) return;
-        //--- 2026-07-23 인텐트별 실제 아이콘 반영(없으면 무지개 placeholder 유지)
-        if (intentIcon != null)
-        {
-            var sp = IntentSprite(CurrentIntent);
-            intentIcon.sprite = sp != null ? sp : PlaceholderSprite.Rainbow;
-        }
-        intentTip.title = IntentTitle(CurrentIntent);
-        intentTip.body = IntentDesc(CurrentIntent);
-        //--- 2026-07-09 광폭화 중 줄추가는 개수 강화 안내
-        if (_enraged && CurrentIntent == MonsterIntent.RowAttack)
-            intentTip.body = $"광폭화! 바닥에 회색 줄을 {Tuning.EnrageRows}개 추가한다.";
-    }
-
-    static string IntentTitle(MonsterIntent intent) => intent switch
-    {
-        MonsterIntent.RowAttack        => "줄 추가",
-        MonsterIntent.ConvertBlocks    => "블록 변환",
-        MonsterIntent.Blind            => "시야 가림",
-        MonsterIntent.GravityShift     => "중력 왼쪽",
-        MonsterIntent.GravityShiftRight => "중력 오른쪽",
-        MonsterIntent.Pivot            => "판 회전",
-        MonsterIntent.SelfCleanse      => "정화",
-        MonsterIntent.Dispel           => "디스펠",
-        MonsterIntent.Freeze           => "얼림",
-        MonsterIntent.TimeBomb         => "시한폭탄",
-        MonsterIntent.Devour           => "삼키기",
-        _ => "?"
-    };
-
-    static string IntentDesc(MonsterIntent intent) => intent switch
-    {
-        MonsterIntent.RowAttack        => "바닥에 회색 줄을 추가한다.",
-        MonsterIntent.ConvertBlocks    => $"판 {Tuning.ConvertSpotCount}군데를 오염시켜 주변 블록을 회색으로 만든다.",
-        MonsterIntent.Blind            => "몇 턴간 쌓인 블록이 보이지 않는다.",
-        MonsterIntent.GravityShift     => "몇 턴간 중력이 왼쪽으로 작용한다.",
-        MonsterIntent.GravityShiftRight => "몇 턴간 중력이 오른쪽으로 작용한다.",
-        MonsterIntent.Pivot            => "판을 90도 회전시킨다.",
-        MonsterIntent.SelfCleanse      => "자신의 독·화상을 모두 제거한다.",
-        MonsterIntent.Dispel           => "플레이어의 버프(방패·공격 버프)를 모두 제거한다.",
-        MonsterIntent.Freeze           => $"블록 {Tuning.FreezeCount}개를 얼린다. 언 블록은 색깔 매칭이 안 되고, 줄 클리어로만 지울 수 있다. {Tuning.FreezeTurns}턴 뒤 녹는다.",
-        MonsterIntent.TimeBomb         => $"판에 시한폭탄을 설치한다. {Tuning.TimeBombTurns}턴 안에 줄 클리어 등으로 없애지 못하면 터져서 주변이 회색이 된다.",
-        MonsterIntent.Devour           => "쌓인 블록을 원형으로 삼켜 소화해버린다. 삼켜진 자리는 구멍이 되어 줄 완성이 어려워진다.",
-        _ => ""
-    };
+    // 인텐트 아이콘/툴팁 갱신(HUD에 위임)
+    void RefreshIntent() => _hud.SetIntent(CurrentIntent, _enraged);
 
     // 데미지 받는 함수 (virtual: 자식이 덮어쓰기 가능)
     public virtual void TakeDamage(float damage)

@@ -386,22 +386,7 @@ public class GameManager : MonoBehaviour
         GameEvents.RaiseTurnEnd();
     }
 
-    //--- 2026-07-09 미사용 죽은 코드 — 협동 인텐트도 SetIntentByName → ExecuteMonsterAttack → AttackCoroutine 경유로 통합됨
-    // // 서버가 정한 몬스터 인텐트를 내 그리드에 실행(협동은 피벗/중력 제외)
-    // IEnumerator ExecuteCoopIntent(string intent)
-    // {
-    //     if (string.IsNullOrEmpty(intent) || intent == "None") yield break;   //--- 공격 없는 턴(주기 외)
-    //     if (blockGrid != null)
-    //     {
-    //         switch (intent)
-    //         {
-    //             case "RowAttack":     blockGrid.ShiftAndCreateRow(99, Color.gray); break;
-    //             case "ConvertBlocks": blockGrid.ConvertRandomBlocksToGray(3); break;
-    //             case "Blind":         blockGrid.ApplyBlind(3); break;
-    //         }
-    //     }
-    //     yield return new WaitUntil(() => blockGrid == null || !blockGrid.IsBusy);
-    // }
+    //--- 협동 인텐트도 솔로와 동일 경로(SetIntentByName → ExecuteMonsterAttack → AttackCoroutine)로 통합돼 별도 실행기 불필요.
 
     void EndCoop(bool victory)
     {

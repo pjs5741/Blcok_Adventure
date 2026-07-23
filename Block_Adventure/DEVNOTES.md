@@ -5,6 +5,56 @@
 
 ---
 
+## 0. 아키텍처 한눈에
+
+### 씬 흐름 & 데이터 유지
+```mermaid
+flowchart LR
+    Title[TitleScene] -->|새 게임/이어하기| Map[MapScene]
+    Map -->|노드 선택| Game[GameScene 전투]
+    Map --> Shop[ShopScene]
+    Map --> Rest[RestScene]
+    Game -->|승리→보상→SaveSnapshot| Map
+    Game -->|보스 처치 / 패배| End[EndScene]
+    Shop --> Map
+    Rest --> Map
+```
+- 씬 간 데이터는 **정적 상태 `Run`**(stats·deck·relics·mapState·gridSnapshot)을 경유. 씬은 파라미터를 직접 안 넘김.
+- 유지 계층: `static`(Run/CoopSession, 씬 넘어 유지) · `SaveSystem`(PlayerPrefs+JSON, 앱 재시작 대비, 노드 경계마다 저장) · `DontDestroyOnLoad`(CoopClient, 살아있는 연결).
+
+### 전투 턴 루프 (`GameManager.GameLoop`)
+```mermaid
+flowchart TD
+    P[PlayerTurn: 블록 스폰→입력대기] --> C[Calculate: 매칭+중력 ProcessTurn]
+    C --> D[DotPhase: 독·화상 틱]
+    D --> deadchk{몬스터 죽음?}
+    deadchk -->|예| Dead[DeadPhase: 데스모션 끝까지→보상→씬전환]
+    deadchk -->|아니오| M[MonsterTurn: 카운트다운→AttackCoroutine]
+    M --> over{천장 도달?}
+    over -->|예| GG[GameOver→EndScene]
+    over -->|아니오| P
+    Dead --> exit([루프 종료])
+```
+- 솔로는 `MonsterTurnPhase`, 협동은 `CoopSyncPhase`(서버 resolve 대기)로 분기. 데드 페이즈는 `Monster.IsDeathPlaying`이 끝날 때까지 대기 후 보상.
+
+### 협동 턴 동기화 (클라 ↔ 서버 `Room.java`)
+```mermaid
+sequenceDiagram
+    participant A as 플레이어A
+    participant S as 서버(Room)
+    participant B as 플레이어B
+    A->>S: turnReady(내 데미지, 그리드)
+    B->>S: turnReady(내 데미지, 그리드)
+    Note over S: 둘 다 도착 → resolve()<br/>HP 차감·다음 인텐트 미리 뽑기(pendingIntent)
+    S-->>A: resolve(몹HP, 발동 intent, nextIntent 예고, 상대그리드)
+    S-->>B: resolve(...)
+    Note over A,B: 각자 공격연출→피격→인텐트 발동<br/>nextIntent로 텔레그래프 예고
+    Note over S: 몹 사망 시 battleEnd → 맵 복귀/클리어
+```
+- 몹 인텐트 풀은 **방장이 `MonsterRegistry`에서 뽑아 전송**(C#/Java Random 불일치 회피, 단일 소스 유지). 자세히는 §9.
+
+---
+
 ## 1. 튜닝/데이터 단일 소스
 
 - **`FxTuning.asset`(ScriptableObject)** = 연출값 + 애니메이션 커브의 실시간 튜닝 단일 소스. 코드에서 `FxTuning.I`로 접근. 인스펙터에서 플레이 중 조정 가능.

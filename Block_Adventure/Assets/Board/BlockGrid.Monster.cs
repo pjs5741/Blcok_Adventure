@@ -95,18 +95,7 @@ public partial class BlockGrid
         }
     }
 
-    //--- 2026-07-09 확 사라지던 은폐(sr.enabled 토글)가 버그로 오해받음 → 알파 페이드 보간으로 변경
-    // void SetGridVisible(bool visible)
-    // {
-    //     for (int x = 0; x < data.width; x++)
-    //         for (int y = 0; y < data.height; y++)
-    //         {
-    //             Transform cell = data.gridArray[x, y];
-    //             if (cell == null) continue;
-    //             var sr = cell.GetComponent<SpriteRenderer>();
-    //             if (sr != null) sr.enabled = visible;
-    //         }
-    // }
+    //--- 은폐(Blind)는 sr.enabled 토글이 "확 사라짐"으로 오해받아 → 알파 페이드 보간(FadeGridAlpha)으로 처리.
     Coroutine _gridFadeCo;
 
     void SetGridVisible(bool visible)

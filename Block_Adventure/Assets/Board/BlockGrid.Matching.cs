@@ -67,27 +67,7 @@ public partial class BlockGrid
             HashSet<Transform> allToDestroy = new HashSet<Transform>(lineBlocks);
             allToDestroy.UnionWith(matchBlocks);
 
-            // [비활성화] 깨질 때 폭탄 AoE — 이제 폭탄은 락 시점에 자동 폭발(ExplodeBombs)함.
-            // 완성 후에도 락-폭발 방식 유지 시 아래 블록 삭제.
-            // HashSet<Transform> bombAoE = new HashSet<Transform>();
-            // foreach (Transform b in allToDestroy)
-            // {
-            //     if (b == null || GetColorID(b) != 5) continue;
-            //     int bx = Mathf.RoundToInt(b.position.x);
-            //     int by = Mathf.RoundToInt(b.position.y);
-            //     for (int dx = -1; dx <= 1; dx++)
-            //         for (int dy = -1; dy <= 1; dy++)
-            //         {
-            //             int nx = bx + dx, ny = by + dy;
-            //             if (!IsValidIndex(nx, ny)) continue;
-            //             if (data.gridArray[nx, ny] != null) bombAoE.Add(data.gridArray[nx, ny]);
-            //         }
-            // }
-            // if (bombAoE.Count > 0)
-            // {
-            //     allToDestroy.UnionWith(bombAoE);
-            //     Debug.Log($"💣 폭탄 AoE +{bombAoE.Count}칸");
-            // }
+            // 폭탄은 매칭이 아니라 락(내려놓기) 시점에 자동 폭발(ExplodeBombs)한다.
 
             if (allToDestroy.Count > 0)
             {
