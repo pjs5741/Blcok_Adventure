@@ -57,6 +57,7 @@ public class GameManager : MonoBehaviour
 
     void Start()
     {
+        BattleControlsGuide.Create();
         //--- 2026-07-01 전투 시작 시 플레이어 버프(방패/공격버프) 초기화 (전투 단위)
         if (Run.IsInitialized) Run.stats.ResetBattleBuffs();
 
