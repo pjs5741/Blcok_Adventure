@@ -1,11 +1,8 @@
 package com.example.coop;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -27,7 +24,7 @@ public class Room {
     private static final int INTENT_COOLDOWN = 3;
 
     private final String id;
-    private final ObjectMapper mapper;
+    private final WebSocketMessenger messenger;
 
     private final WebSocketSession[] players = new WebSocketSession[2]; // 0=방장, 1=참여자
     private final String[] shortIds = new String[2];
@@ -58,9 +55,9 @@ public class Room {
     private final Random rng = new Random();
     private Thread thread;
 
-    public Room(String id, WebSocketSession host, String hostId, ObjectMapper mapper) {
+    public Room(String id, WebSocketSession host, String hostId, WebSocketMessenger messenger) {
         this.id = id;
-        this.mapper = mapper;
+        this.messenger = messenger;
         players[0] = host;
         shortIds[0] = hostId;
         send(0, obj("type", "roomJoined", "roomId", id, "youAreHost", true, "playerIndex", 0));
@@ -73,6 +70,13 @@ public class Room {
     public boolean isFull() { return players[0] != null && players[1] != null; }
     public boolean isEmpty() { return players[0] == null && players[1] == null; }
     public int playerCount() { return (players[0] != null ? 1 : 0) + (players[1] != null ? 1 : 0); }
+
+    public synchronized List<WebSocketSession> members() {
+        List<WebSocketSession> result = new ArrayList<>(2);
+        if (players[0] != null) result.add(players[0]);
+        if (players[1] != null) result.add(players[1]);
+        return result;
+    }
 
     public void addGuest(WebSocketSession guest, String guestId) {
         players[1] = guest;
@@ -166,7 +170,7 @@ public class Room {
         int i = indexOf(s);
         if (i < 0 || !inBattle) return;
         turnReady[i] = true;
-        dmg[i] = node.path("damage").asInt(0);
+        dmg[i] = Math.max(0, node.path("damage").asInt(0));
         grid[i] = node.get("grid");
         if (firstReadyAt == 0) firstReadyAt = System.currentTimeMillis();
         if (turnReady[0] && turnReady[1]) resolve();
@@ -206,8 +210,8 @@ public class Room {
     }
 
     private void resolve() {
-        int total = (turnReady[0] ? dmg[0] : 0) + (turnReady[1] ? dmg[1] : 0);
-        monsterHp = Math.max(0, monsterHp - total);
+        long total = (turnReady[0] ? (long) dmg[0] : 0L) + (turnReady[1] ? (long) dmg[1] : 0L);
+        monsterHp = (int) Math.max(0L, (long) monsterHp - total);
         boolean dead = monsterHp <= 0;
 
         //--- 2026-07-03 공격 주기: attackInterval마다만 인텐트 발동(그 외 턴은 발동 None).
@@ -240,15 +244,20 @@ public class Room {
         }
     }
 
-    public void onLeave(WebSocketSession s) {
-        int i = indexOf(s);
-        if (i < 0) return;
-        players[i] = null;
-        shortIds[i] = null;
-        roomReady[i] = false;
+    public synchronized void close(WebSocketSession leaving) {
+        if (indexOf(leaving) < 0) return;
         running = false;
+        if (thread != null) thread.interrupt();
         Map<String, Object> msg = obj("type", "partnerLeft");
-        send(0, msg); send(1, msg);
+        for (int i = 0; i < players.length; i++) {
+            if (players[i] != leaving) send(i, msg);
+            players[i] = null;
+            shortIds[i] = null;
+            roomReady[i] = false;
+            nodeReady[i] = false;
+            turnReady[i] = false;
+        }
+        inBattle = false;
     }
 
     // ---------- 유틸 ----------
@@ -271,8 +280,6 @@ public class Room {
 
     private void send(int i, Map<String, Object> msg) {
         WebSocketSession s = players[i];
-        if (s == null || !s.isOpen()) return;
-        try { s.sendMessage(new TextMessage(mapper.writeValueAsString(msg))); }
-        catch (IOException ignored) { }
+        messenger.send(s, msg);
     }
 }

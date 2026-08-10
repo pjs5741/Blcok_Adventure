@@ -4,7 +4,7 @@ public class Relic_Reaper : Relic
 {
     public override string Name => "사신";
     public override string Description => "몬스터 처치 시 공격력 +10 (영구)";
-    public override string IconResourcePath => "RelicIcons/Gladius";
+    public override string IconResourcePath => "RelicIcons/Reaper-v2";
 
     private PlayerStats _stats;
 

@@ -20,28 +20,29 @@ public class CoopClient : MonoBehaviour
     public int PlayerId { get; private set; } = -1;   // 0=방장, 1=참여자
     public string MyId { get; private set; } = "";     // 표시용 짧은 ID
     public bool Connected { get; private set; }
+    public bool Connecting { get; private set; }
 
     // ---- 로비/방 이벤트 ----
-    public Action<string> OnHello;                 // 내 표시 ID
-    public Action<RoomInfo[]> OnLobby;             // 방 목록
-    public Action<string, bool, int> OnRoomJoined; // roomId, 내가방장, playerIndex
-    public Action<RoomState> OnRoomUpdate;         // 방 인원/준비 상태
-    public Action<string, string> OnLobbyChat;     // from, text
-    public Action<string, string> OnRoomChat;      // from, text
-    public Action OnJoinFail;
-    public Action<GameStartData> OnGameStart;      // seed, playerIndex (맵 진입)
+    public event Action<string> OnHello;                 // 내 표시 ID
+    public event Action<RoomInfo[]> OnLobby;             // 방 목록
+    public event Action<string, bool, int> OnRoomJoined; // roomId, 내가방장, playerIndex
+    public event Action<RoomState> OnRoomUpdate;         // 방 인원/준비 상태
+    public event Action<string, string> OnLobbyChat;     // from, text
+    public event Action<string, string> OnRoomChat;      // from, text
+    public event Action OnJoinFail;
+    public event Action<GameStartData> OnGameStart;      // seed, playerIndex (맵 진입)
     // ---- 맵 이벤트 ----
-    public Action<int, int, int, int> OnGoNode;    // nodeId, monsterHp, monsterMaxHp, monsterSeed (전투 시작)
-    public Action<int> OnBattleEnd;                // nodeId (전투 승리 → 맵 복귀)
-    public Action<string, int> OnMapEmote;         // from, nodeId (의견 이모트)
-    public Action OnAdvanceReady;                  // 둘 다 노드 완료 → 다음 진행 가능
-    public Action OnWaitPartnerNode;               // 상대가 아직 현재 노드 진행 중
+    public event Action<int, int, int, int> OnGoNode;    // nodeId, monsterHp, monsterMaxHp, monsterSeed (전투 시작)
+    public event Action<int> OnBattleEnd;                // nodeId (전투 승리 → 맵 복귀)
+    public event Action<string, int> OnMapEmote;         // from, nodeId (의견 이모트)
+    public event Action OnAdvanceReady;                  // 둘 다 노드 완료 → 다음 진행 가능
+    public event Action OnWaitPartnerNode;               // 상대가 아직 현재 노드 진행 중
     // ---- 전투 이벤트 ----
-    public Action<ResolveData> OnResolve;
-    public Action<int[]> OnPartnerGrid;
-    public Action OnWaitPartner;
-    public Action OnPartnerLeft;
-    public Action OnClosed;
+    public event Action<ResolveData> OnResolve;
+    public event Action<int[]> OnPartnerGrid;
+    public event Action OnWaitPartner;
+    public event Action OnPartnerLeft;
+    public event Action OnClosed;
 
     [Serializable] public class RoomInfo { public string id; public string host; public int count; public bool started; }
     public class RoomState { public string host, guest; public bool hostReady, guestReady; }
@@ -63,6 +64,8 @@ public class CoopClient : MonoBehaviour
 
     readonly ConcurrentQueue<string> _inbox = new ConcurrentQueue<string>();
     readonly ConcurrentQueue<string> _outbox = new ConcurrentQueue<string>();
+    readonly object _connectionStateLock = new object();
+    bool _closeQueued;
 
     void Awake()
     {
@@ -81,10 +84,32 @@ public class CoopClient : MonoBehaviour
     // ---------- 공개 API ----------
     public void Connect(string url)
     {
+        if (Connected)
+        {
+            if (!string.IsNullOrEmpty(MyId)) OnHello?.Invoke(MyId);
+            Send("{\"type\":\"requestLobby\"}");
+            return;
+        }
+        if (Connecting) return;
+        lock (_connectionStateLock) _closeQueued = false;
+        Connecting = true;
 #if UNITY_WEBGL && !UNITY_EDITOR
         CoopConnect(url);
 #else
         ConnectNative(url);
+#endif
+    }
+
+    public void Disconnect()
+    {
+        Connecting = false;
+        Connected = false;
+        lock (_connectionStateLock) _closeQueued = true; // 의도적인 종료는 연결 실패 UI를 띄우지 않는다.
+        while (_outbox.TryDequeue(out _)) { }
+#if UNITY_WEBGL && !UNITY_EDITOR
+        CoopClose();
+#else
+        CloseNative();
 #endif
     }
 
@@ -184,8 +209,21 @@ public class CoopClient : MonoBehaviour
             case "resolve":     OnResolve?.Invoke(new ResolveData { monsterHp = m.monsterHp, monsterMaxHp = m.monsterMaxHp, monsterDead = m.monsterDead, intent = m.intent, nextIntent = m.nextIntent, partnerGrid = m.partnerGrid, partnerDamage = m.partnerDamage, attackCountdown = m.attackCountdown }); break;
             case "grid":        OnPartnerGrid?.Invoke(m.partnerGrid); break;
             case "partnerLeft": OnPartnerLeft?.Invoke(); break;
+            case "error":       Debug.LogWarning("[Coop] 서버가 메시지를 거부했습니다."); break;
             case "__closed":    Connected = false; OnClosed?.Invoke(); break;
         }
+    }
+
+    void NotifyClosed()
+    {
+        lock (_connectionStateLock)
+        {
+            if (_closeQueued) return;
+            _closeQueued = true;
+        }
+        Connecting = false;
+        Connected = false;
+        _inbox.Enqueue("{\"type\":\"__closed\"}");
     }
 
     // ---------- WebGL (jslib) ----------
@@ -194,23 +232,35 @@ public class CoopClient : MonoBehaviour
     [DllImport("__Internal")] static extern void CoopSend(string msg);
     [DllImport("__Internal")] static extern void CoopClose();
 
-    public void OnSocketOpen()               { Connected = true; FlushOutbox(); }
+    public void OnSocketOpen()
+    {
+        lock (_connectionStateLock)
+        {
+            if (_closeQueued) { CoopClose(); return; }
+        }
+        Connecting = false;
+        Connected = true;
+        FlushOutbox();
+    }
     public void OnSocketMessage(string json) { _inbox.Enqueue(json); }
-    public void OnSocketClose()              { _inbox.Enqueue("{\"type\":\"__closed\"}"); }
+    public void OnSocketClose()              { NotifyClosed(); }
 
-    void OnDestroy() { CoopClose(); }
+    void OnDestroy() { Disconnect(); if (Instance == this) Instance = null; }
 #else
     // ---------- 에디터/스탠드얼론 (네이티브) ----------
     ClientWebSocket _ws;
     CancellationTokenSource _cts;
+    readonly SemaphoreSlim _sendLock = new SemaphoreSlim(1, 1);
 
     async void ConnectNative(string url)
     {
         try
         {
+            CloseNative();
             _ws = new ClientWebSocket();
             _cts = new CancellationTokenSource();
             await _ws.ConnectAsync(new Uri(url), _cts.Token);
+            Connecting = false;
             Connected = true;
             FlushOutbox();
             _ = ReceiveLoop();
@@ -218,8 +268,7 @@ public class CoopClient : MonoBehaviour
         catch (Exception e)
         {
             Debug.LogWarning($"[Coop] 연결 실패: {e.Message}");
-            Connected = false;
-            _inbox.Enqueue("{\"type\":\"__closed\"}");
+            NotifyClosed();
         }
     }
 
@@ -236,22 +285,47 @@ public class CoopClient : MonoBehaviour
                 do
                 {
                     r = await _ws.ReceiveAsync(new ArraySegment<byte>(buf), _cts.Token);
-                    if (r.MessageType == WebSocketMessageType.Close) { Connected = false; _inbox.Enqueue("{\"type\":\"__closed\"}"); return; }
+                    if (r.MessageType == WebSocketMessageType.Close) { NotifyClosed(); return; }
                     ms.Write(buf, 0, r.Count);
                 } while (!r.EndOfMessage);
                 _inbox.Enqueue(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length));
             }
         }
-        catch (Exception) { Connected = false; _inbox.Enqueue("{\"type\":\"__closed\"}"); }
+        catch (OperationCanceledException) { }
+        catch (Exception) { NotifyClosed(); }
     }
 
-    void SendNative(string json)
+    async void SendNative(string json)
     {
         if (_ws == null || _ws.State != WebSocketState.Open) return;
         var bytes = Encoding.UTF8.GetBytes(json);
-        _ = _ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, _cts.Token);
+        bool lockTaken = false;
+        try
+        {
+            await _sendLock.WaitAsync(_cts.Token);
+            lockTaken = true;
+            if (_ws != null && _ws.State == WebSocketState.Open)
+                await _ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, _cts.Token);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e)
+        {
+            Debug.LogWarning($"[Coop] 전송 실패: {e.Message}");
+            NotifyClosed();
+        }
+        finally
+        {
+            if (lockTaken) _sendLock.Release();
+        }
     }
 
-    void OnDestroy() { try { _cts?.Cancel(); _ws?.Dispose(); } catch { } }
+    void CloseNative()
+    {
+        try { _cts?.Cancel(); _ws?.Dispose(); } catch { }
+        _cts = null;
+        _ws = null;
+    }
+
+    void OnDestroy() { Disconnect(); if (Instance == this) Instance = null; }
 #endif
 }

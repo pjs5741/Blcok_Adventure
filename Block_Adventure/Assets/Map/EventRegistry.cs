@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 //--- 2026-06-29 이벤트 노드 데이터 + 효과 적용. 유물/몬스터 레지스트리와 같은 정적 목록 패턴.
-// 효과는 전부 Run 상태 조작(상점/보상과 동일). 배경 이미지는 막판 리소스 작업으로 backgroundName에 채울 예정.
+// 효과는 전부 Run 상태 조작(상점/보상과 동일). 배경은 Resources/UI/Event의 공용 테마를 재사용한다.
 
 public enum EventEffect { None, Gold, Relic, Card, GridClean, GridGarbage, GridGold }
 
@@ -56,49 +56,49 @@ public static class EventRegistry
             {
                 new EventChoice("동전을 바친다 (50골드)", "제단이 빛나고, 낯선 힘이 손에 깃든다.", EventEffect.Relic, goldCost: 50),
                 new EventChoice("그냥 지나간다", "제단을 뒤로하고 길을 재촉한다.", EventEffect.None),
-            }),
+            }, "UI/Event/AncientAltar-v1"),
 
         new EventDef("버려진 보급품", "무너진 천막 아래 먼지 쌓인 상자가 놓여 있다.",
             new List<EventChoice>
             {
                 new EventChoice("상자를 연다", "안에서 쓸 만한 블록 하나를 찾아냈다!", EventEffect.Card),
                 new EventChoice("주변 금화만 줍는다", "상자는 두고, 바닥에 흩어진 금화만 챙겼다.", EventEffect.Gold, amount: 40),
-            }),
+            }, "UI/Event/AbandonedCamp-v1"),
 
         new EventDef("굶주린 떠돌이", "야윈 떠돌이가 길을 막는다. \"가진 걸 조금만 나눠주겠나…?\"",
             new List<EventChoice>
             {
                 new EventChoice("골드를 나눠준다 (30골드)", "떠돌이는 미소 지으며 낡은 부적을 건넸다.", EventEffect.Relic, goldCost: 30),
                 new EventChoice("매몰차게 지나친다", "떠돌이의 시선을 뒤로하고 떠난다.", EventEffect.None),
-            }),
+            }, "UI/Event/StrangeEncounter-v1"),
 
         new EventDef("버려진 정비소", "녹슨 작업대가 놓인 정비소. 연장 몇 개가 아직 쓸 만해 보인다.",
             new List<EventChoice>
             {
                 new EventChoice("쌓인 블록을 정리한다", "위쪽에 쌓인 블록을 말끔히 걷어냈다.", EventEffect.GridClean, amount: 2),
                 new EventChoice("연장을 팔아 금화를 챙긴다", "쓸 만한 연장을 팔아 금화를 얻었다.", EventEffect.Gold, amount: 35),
-            }),
+            }, "UI/Event/AbandonedCamp-v1"),
 
         new EventDef("도박꾼의 제안", "복면을 쓴 자가 동전을 튕긴다. \"운을 시험해보겠나?\"",
             new List<EventChoice>
             {
                 new EventChoice("건다 (40골드)", "운이 좋았다 — 희귀한 블록을 손에 넣었다!", EventEffect.Card, goldCost: 40),
                 new EventChoice("거절한다", "도박꾼은 어깨를 으쓱하며 사라졌다.", EventEffect.None),
-            }),
+            }, "UI/Event/StrangeEncounter-v1"),
 
         new EventDef("버려진 광맥", "동굴 벽에 금빛 광맥이 번뜩인다. 캐내면 그리드에 금괴가 박힐 것이다.",
             new List<EventChoice>
             {
                 new EventChoice("한 줄 캐낸다", "금괴 한 줄을 그리드에 실어 담았다. 깨서 챙겨야 한다.", EventEffect.GridGold, amount: 1),
                 new EventChoice("그냥 지나간다", "괜한 짐이 될까 봐 손대지 않았다.", EventEffect.None),
-            }),
+            }, "UI/Event/CursedTreasury-v1"),
 
         new EventDef("무너진 보물 창고", "금괴가 천장까지 쌓인 창고. 욕심내면 손이 무거워진다.",
             new List<EventChoice>
             {
                 new EventChoice("두 줄 가득 퍼담는다", "금괴 두 줄을 그리드에 실었다. 다 깨면 큰 돈이지만 공간이 빠듯하다.", EventEffect.GridGold, amount: 2),
                 new EventChoice("한 줄만 챙긴다", "무리하지 않고 한 줄만 담았다.", EventEffect.GridGold, amount: 1),
-            }),
+            }, "UI/Event/CursedTreasury-v1"),
 
         new EventDef("저주받은 금고", "묵직한 금고가 반쯤 열려 금화가 흘러나온다. 불길한 기운이 감돈다.",
             new List<EventChoice>
@@ -106,7 +106,7 @@ public static class EventRegistry
                 new EventChoice("금화를 움켜쥔다", "금화를 두둑이 챙겼지만, 저주가 깨어나 회색 잔해가 쏟아져 내렸다…",
                     EventEffect.Gold, amount: 90, effect2: EventEffect.GridGarbage, amount2: 2),
                 new EventChoice("건드리지 않는다", "불길함을 느끼고 조용히 발길을 돌린다.", EventEffect.None),
-            }),
+            }, "UI/Event/CursedTreasury-v1"),
     };
 
     // 효과(주+보조) 적용 + 결과 보조 텍스트(획득/손실 내역) 반환
@@ -130,7 +130,12 @@ public static class EventRegistry
             case EventEffect.Relic:
             {
                 var relic = RelicRegistry.GetRandomExcluding(Run.ownedRelics);
-                if (relic != null) { Run.ownedRelics.Add(relic); return "(유물 획득)"; }
+                if (relic != null)
+                {
+                    Run.ownedRelics.Add(relic);
+                    relic.OnAcquire(Run.stats);
+                    return $"(유물 획득: {relic.Name})";
+                }
                 return "(하지만 더 얻을 유물이 없었다)";
             }
 

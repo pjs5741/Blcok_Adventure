@@ -6,7 +6,7 @@ public class Relic_Insight : Relic
 
     public override string Name => "통찰";
     public override string Description => "턴 끝마다 매칭 임계값 -1 (최소 5)";
-    public override string IconResourcePath => "RelicIcons/Gladius";
+    public override string IconResourcePath => "RelicIcons/Insight-v2";
 
     private PlayerStats _stats;
 

@@ -4,7 +4,7 @@ public class Relic_GuardianHand : Relic
 {
     public override string Name => "수호의 손";
     public override string Description => "7턴마다 몬스터 공격을 1턴 지연시킨다";
-    public override string IconResourcePath => "RelicIcons/GuardianHand";
+    public override string IconResourcePath => "RelicIcons/GuardianHand-v2";
 
     private int _turnCounter;
 

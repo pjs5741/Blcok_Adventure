@@ -4,7 +4,7 @@ using System.Collections;
 public class BattleManager : MonoBehaviour
 {
     //--- 2026-07-21 [테스트] 한방킬 — 매칭 1회로 몹 즉사(사망/보상/데스모션 테스트 편의). ★배포 전 반드시 false★ (솔로 전용, 협동은 서버 권위라 미적용)
-    const bool DEBUG_ONE_SHOT = true;
+    const bool DEBUG_ONE_SHOT = false;
 
     [Header("연결 대상")]
     public Monster currentMonster;

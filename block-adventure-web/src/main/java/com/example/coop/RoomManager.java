@@ -1,12 +1,9 @@
 package com.example.coop;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
-import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,7 +15,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Component
 public class RoomManager {
 
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final WebSocketMessenger messenger;
     private final AtomicInteger counter = new AtomicInteger(1);
     private final Object lock = new Object();
 
@@ -26,6 +23,10 @@ public class RoomManager {
     private final Map<String, String> shortIds = new ConcurrentHashMap<>();            // sessionId -> 표시용 짧은 ID
     private final Map<String, Room> rooms = new ConcurrentHashMap<>();                 // roomId -> Room
     private final Map<String, Room> roomBySession = new ConcurrentHashMap<>();          // sessionId -> Room
+
+    public RoomManager(WebSocketMessenger messenger) {
+        this.messenger = messenger;
+    }
 
     // 연결 수립(afterConnectionEstablished) 시 로비 등록 — 클라의 전송 타이밍과 무관
     public void register(WebSocketSession s) {
@@ -39,11 +40,7 @@ public class RoomManager {
     public void unregister(WebSocketSession s) {
         synchronized (lock) {
             sessions.remove(s.getId());
-            Room r = roomBySession.remove(s.getId());
-            if (r != null) {
-                r.onLeave(s);
-                if (r.isEmpty()) rooms.remove(r.getId());
-            }
+            closeRoomFor(s);
         }
         broadcastLobby();
     }
@@ -55,6 +52,7 @@ public class RoomManager {
             case "joinRoom"   -> joinRoom(s, node.path("roomId").asText(""));
             case "leaveRoom"  -> leaveRoom(s);
             case "lobbyChat"  -> lobbyChat(s, node.path("text").asText(""));
+            case "requestLobby" -> sendLobby(s);
             case "roomChat"   -> withRoom(s, r -> r.chat(s, node.path("text").asText("")));
             case "ready"      -> withRoom(s, r -> r.setReady(s, node.path("ready").asBoolean(false)));
             case "startGame"  -> withRoom(s, r -> r.startByHost(s));
@@ -72,7 +70,7 @@ public class RoomManager {
         synchronized (lock) {
             if (roomBySession.containsKey(s.getId())) return;
             String id = shortIds.get(s.getId());   // 방 ID = 방장 표시 ID
-            Room r = new Room(id, s, id, mapper);
+            Room r = new Room(id, s, id, messenger);
             rooms.put(id, r);
             roomBySession.put(s.getId(), r);
         }
@@ -92,11 +90,7 @@ public class RoomManager {
 
     private void leaveRoom(WebSocketSession s) {
         synchronized (lock) {
-            Room r = roomBySession.remove(s.getId());
-            if (r != null) {
-                r.onLeave(s);
-                if (r.isEmpty()) rooms.remove(r.getId());
-            }
+            closeRoomFor(s);
         }
         sendLobby(s);
         broadcastLobby();
@@ -105,6 +99,17 @@ public class RoomManager {
     private void withRoom(WebSocketSession s, java.util.function.Consumer<Room> action) {
         Room r = roomBySession.get(s.getId());
         if (r != null) action.accept(r);
+    }
+
+    private void closeRoomFor(WebSocketSession leaving) {
+        Room room = roomBySession.get(leaving.getId());
+        if (room == null) return;
+
+        for (WebSocketSession member : room.members()) {
+            roomBySession.remove(member.getId(), room);
+        }
+        rooms.remove(room.getId(), room);
+        room.close(leaving);
     }
 
     // ---------- 로비 채팅 ----------
@@ -148,9 +153,11 @@ public class RoomManager {
         return m;
     }
 
+    void sendError(WebSocketSession session, String code) {
+        send(session, obj("type", "error", "code", code));
+    }
+
     private void send(WebSocketSession s, Map<String, Object> msg) {
-        if (s == null || !s.isOpen()) return;
-        try { s.sendMessage(new TextMessage(mapper.writeValueAsString(msg))); }
-        catch (IOException ignored) { }
+        messenger.send(s, msg);
     }
 }

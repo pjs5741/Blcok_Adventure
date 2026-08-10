@@ -22,21 +22,29 @@ public class CoopLobby : MonoBehaviour
     {
         Build(canvas);
         _c = CoopClient.GetOrCreate();
-        _c.OnHello       += id => { _helloReceived = true; _myId.text = $"내 ID: {id}"; SetStatus("로비 연결됨"); };
+        _c.OnHello       += HandleHello;
         _c.OnLobby       += RenderRooms;
-        _c.OnRoomJoined  += (roomId, host, idx) => { _isHost = host; _ready = false; ShowRoom(roomId); };
+        _c.OnRoomJoined  += HandleRoomJoined;
         _c.OnRoomUpdate  += RenderRoom;
-        _c.OnLobbyChat   += (f, t) => Append(_lobbyLog, $"{f}: {t}");
-        _c.OnRoomChat    += (f, t) => Append(_roomLog, $"{f}: {t}");
-        _c.OnJoinFail    += () => SetStatus("방 참가 실패(가득 찼거나 없음)");
-        _c.OnPartnerLeft += () => { SetStatus("상대가 나갔습니다"); _c.LeaveRoom(); ShowLobby(); };
-        _c.OnClosed      += () => SetStatus("서버 연결 끊김 — 서버가 켜져 있는지 확인");
+        _c.OnLobbyChat   += HandleLobbyChat;
+        _c.OnRoomChat    += HandleRoomChat;
+        _c.OnJoinFail    += HandleJoinFail;
+        _c.OnPartnerLeft += HandlePartnerLeft;
+        _c.OnClosed      += HandleClosed;
         _c.OnGameStart   += OnGameStart;
 
         SetStatus("서버 연결 중...");
         _c.Connect(CoopSession.GetUrl());
         ShowLobby();
     }
+
+    void HandleHello(string id) { _helloReceived = true; _myId.text = $"내 ID: {id}"; SetStatus("로비 연결됨"); }
+    void HandleRoomJoined(string roomId, bool host, int idx) { _isHost = host; _ready = false; ShowRoom(roomId); }
+    void HandleLobbyChat(string from, string text) => Append(_lobbyLog, $"{from}: {text}");
+    void HandleRoomChat(string from, string text) => Append(_roomLog, $"{from}: {text}");
+    void HandleJoinFail() => SetStatus("방 참가 실패(가득 찼거나 없음)");
+    void HandlePartnerLeft() { SetStatus("상대가 나갔습니다"); ShowLobby(); }
+    void HandleClosed() => SetStatus("서버 연결 끊김 — 서버가 켜져 있는지 확인");
 
     void Update()
     {
@@ -194,6 +202,7 @@ public class CoopLobby : MonoBehaviour
     void OnBackToTitle()
     {
         Unsubscribe();
+        _c?.Disconnect();
         if (_root != null) Destroy(_root);
         Destroy(gameObject);
         // 타이틀 씬 새로고침(연결은 유지되지만 UI 정리) — 그냥 재로드
@@ -246,9 +255,9 @@ public class CoopLobby : MonoBehaviour
     void Unsubscribe()
     {
         if (_c == null) return;
-        _c.OnHello = null; _c.OnLobby = null; _c.OnRoomJoined = null; _c.OnRoomUpdate = null;
-        _c.OnLobbyChat = null; _c.OnRoomChat = null; _c.OnJoinFail = null; _c.OnPartnerLeft = null;
-        _c.OnClosed = null; _c.OnGameStart = null;
+        _c.OnHello -= HandleHello; _c.OnLobby -= RenderRooms; _c.OnRoomJoined -= HandleRoomJoined; _c.OnRoomUpdate -= RenderRoom;
+        _c.OnLobbyChat -= HandleLobbyChat; _c.OnRoomChat -= HandleRoomChat; _c.OnJoinFail -= HandleJoinFail;
+        _c.OnPartnerLeft -= HandlePartnerLeft; _c.OnClosed -= HandleClosed; _c.OnGameStart -= OnGameStart;
     }
 
     void OnDestroy() { Unsubscribe(); }

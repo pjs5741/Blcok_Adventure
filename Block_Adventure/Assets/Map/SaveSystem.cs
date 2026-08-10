@@ -72,11 +72,27 @@ public static class SaveSystem
     public static bool Load()
     {
         if (!HasSave()) return false;
-        var data = JsonUtility.FromJson<SaveData>(PlayerPrefs.GetString(Key, ""));
-        if (data == null || data.stats == null) return false;
+        SaveData data;
+        try
+        {
+            data = JsonUtility.FromJson<SaveData>(PlayerPrefs.GetString(Key, ""));
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogWarning($"세이브 JSON이 손상되어 삭제합니다: {e.Message}");
+            Delete();
+            return false;
+        }
+        if (data == null || data.stats == null || data.deck == null || data.deck.Count == 0)
+        {
+            Debug.LogWarning("세이브 필수 데이터가 없어서 삭제합니다.");
+            Delete();
+            return false;
+        }
 
+        GameEvents.Reset();
         Run.stats = data.stats;
-        Run.deck = data.deck ?? new List<DeckEntry>();
+        Run.deck = data.deck;
         Run.mapState = MapState.GenerateRandom(data.mapSeed);         // 시드로 맵 재현
         Run.mapState.currentNodeId = data.currentNodeId;
         Run.mapState.completedNodeIds = new HashSet<int>(data.completedNodeIds ?? new List<int>());

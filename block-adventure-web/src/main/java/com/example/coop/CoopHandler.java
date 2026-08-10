@@ -13,10 +13,11 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 public class CoopHandler extends TextWebSocketHandler {
 
     private final RoomManager rooms;
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper;
 
-    public CoopHandler(RoomManager rooms) {
+    public CoopHandler(RoomManager rooms, ObjectMapper mapper) {
         this.rooms = rooms;
+        this.mapper = mapper;
     }
 
     @Override
@@ -25,9 +26,13 @@ public class CoopHandler extends TextWebSocketHandler {
     }
 
     @Override
-    protected void handleTextMessage(WebSocketSession session, TextMessage message) throws Exception {
-        JsonNode node = mapper.readTree(message.getPayload());
-        rooms.handle(session, node);
+    protected void handleTextMessage(WebSocketSession session, TextMessage message) {
+        try {
+            JsonNode node = mapper.readTree(message.getPayload());
+            rooms.handle(session, node);
+        } catch (Exception e) {
+            rooms.sendError(session, "invalidMessage");
+        }
     }
 
     @Override

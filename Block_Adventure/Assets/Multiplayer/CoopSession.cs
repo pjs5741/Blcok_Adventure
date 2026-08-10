@@ -18,6 +18,8 @@ public static class CoopSession
         PlayerId = -1;
         Seed = 0;
         MonsterHp = MonsterMaxHp = 0;
+        MonsterSeed = 0;
+        AttackCountdown = 0;
         TutorialShown = false;
     }
 

@@ -27,6 +27,7 @@ public static class Run
 
     public static void StartNew()
     {
+        GameEvents.Reset();
         stats = new PlayerStats();
         ownedRelics = new List<Relic>();
         //--- 2026-06-30 시작 덱: 모양 L2·J2(반대L)·Z2·S2(반대Z). 색은 기본공격(칼=1) 절반 + 가드(방패=4) 절반.

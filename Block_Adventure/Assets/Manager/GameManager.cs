@@ -43,6 +43,7 @@ public class GameManager : MonoBehaviour
     {
         Instance = this;
         UIScale.FixAll();   //--- 2026-07-03 캔버스 해상도 스케일 통일(창 크기 달라도 UI 안 깨지게)
+        SceneBackdrop.CreateBattle();
         spawner = FindFirstObjectByType<BlockSpawner>();
         blockGrid = FindFirstObjectByType<BlockGrid>();
         battleManager = FindFirstObjectByType<BattleManager>();
@@ -393,7 +394,7 @@ public class GameManager : MonoBehaviour
         StopAllCoroutines();
         CurrentState = victory ? GameState.GameClear : GameState.GameOver;
         Run.lastResult = victory ? RunResult.Victory : RunResult.GameOver;
-        CoopClient.Instance?.LeaveRoom();
+        CoopClient.Instance?.Disconnect();
         CoopSession.Reset();
         SceneManager.LoadScene("EndScene");
     }

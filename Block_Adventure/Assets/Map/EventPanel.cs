@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 //--- 2026-06-29 이벤트 노드 전체화면 오버레이. MapManager가 Canvas 아래 생성해 Show() 호출.
 // 제목 + 본문 + 선택지 버튼 → 선택 시 효과 적용 → 결과 텍스트 + 계속 버튼 → onClose 콜백.
-// 배경은 단색 플레이스홀더(나중 EventDef.backgroundName으로 스프라이트 교체).
+// 이벤트 테마 배경 + 가독성 패널 위에 제목/본문/선택지를 동적으로 구성한다.
 public class EventPanel : MonoBehaviour
 {
     private Font _font;
@@ -24,12 +24,30 @@ public class EventPanel : MonoBehaviour
         if (rt == null) rt = gameObject.AddComponent<RectTransform>();
         Stretch(rt);
 
-        // 배경(클릭 차단 + 플레이스홀더 색). 나중에 sprite 교체 지점.
+        // 배경(클릭 차단). 리소스가 없더라도 단색으로 안전하게 표시한다.
         var bg = NewUI("BG", transform, typeof(Image));
         Stretch(bg.GetComponent<RectTransform>());
         var bgImg = bg.GetComponent<Image>();
-        bgImg.color = new Color(0.06f, 0.08f, 0.12f, 0.97f);
-        // if (!string.IsNullOrEmpty(def.backgroundName)) bgImg.sprite = Resources.Load<Sprite>(def.backgroundName);
+        bgImg.color = new Color(0.06f, 0.08f, 0.12f, 1f);
+        if (!string.IsNullOrEmpty(def.backgroundName))
+        {
+            var sprite = Resources.Load<Sprite>(def.backgroundName);
+            if (sprite != null)
+            {
+                bgImg.sprite = sprite;
+                bgImg.color = Color.white;
+            }
+            else
+            {
+                Debug.LogWarning($"이벤트 배경을 찾을 수 없음: {def.backgroundName}");
+            }
+        }
+
+        // 생성 배경의 밝기와 관계없이 한글 본문/버튼이 읽히도록 중앙만 어둡힌다.
+        var shade = NewUI("ContentShade", transform, typeof(Image));
+        Anchor(shade.GetComponent<RectTransform>(), new Vector2(0.08f, 0.06f), new Vector2(0.92f, 0.95f));
+        shade.GetComponent<Image>().color = new Color(0.015f, 0.025f, 0.045f, 0.76f);
+        shade.GetComponent<Image>().raycastTarget = false;
 
         // 제목
         var title = NewText("Title", transform, def.title, 56, TextAnchor.MiddleCenter);

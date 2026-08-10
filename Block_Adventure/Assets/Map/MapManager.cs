@@ -14,6 +14,7 @@ public class MapManager : MonoBehaviour
         UIScale.FixAll();   //--- 2026-07-03 캔버스 스케일 통일(창 크기 달라도 UI 안 깨지게)
         if (mapPanel == null)
             mapPanel = GameObject.Find("MapPanel")?.GetComponent<RectTransform>();
+        SceneBackdrop.CreateMap(mapPanel != null ? mapPanel.GetComponentInParent<Canvas>() : FindFirstObjectByType<Canvas>());
         if (goldText == null)
         {
             var go = GameObject.Find("GoldText");
@@ -418,6 +419,12 @@ public class MapManager : MonoBehaviour
             Run.mapState.CompleteCurrentNode();
             UpdateGoldUI();
             BuildMapUI();
+            if (CoopSession.Active)
+            {
+                _coopCanAdvance = false;
+                UpdateCoopHint();
+                CoopClient.Instance?.SendNodeDone();
+            }
         });
     }
 }

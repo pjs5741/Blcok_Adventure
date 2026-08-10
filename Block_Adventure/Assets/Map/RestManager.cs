@@ -212,6 +212,7 @@ public class RestManager : MonoBehaviour
             case 3: return new Color(0.5f, 0.2f, 0.7f);      // 독약
             case 4: return new Color(0.2f, 0.5f, 0.85f);     // 방패
             case 5: return new Color(0.15f, 0.15f, 0.15f);   // 폭탄
+            case BlockColors.TimeBomb: return BlockColors.Get(BlockColors.TimeBomb);
             case 98: return new Color(1f, 0.84f, 0f);        // 금 블럭(보물)
             case 99: return Color.gray;                       // garbage
             default: return Color.white;

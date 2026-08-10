@@ -229,7 +229,7 @@ public partial class BlockGrid
                 StartCoroutine(AnimateAndDestroy(t));
             }
 
-            if (CameraShake.Instance != null) CameraShake.Instance.TriggerShake(Tuning.BlockDestroyShakeStrength, Tuning.BlockDestroyShakeDuration);
+            if (CameraShake.Instance != null) CameraShake.Instance.TriggerShake(Tuning.BlockDestroyShakeDuration, Tuning.BlockDestroyShakeStrength);
             yield return new WaitForSeconds(destroyDuration + 0.05f);
 
             // 폭탄 폭발은 중력 미적용 — 터진 자리는 빈칸으로 유지 (줄 클리어와 동일 정책)

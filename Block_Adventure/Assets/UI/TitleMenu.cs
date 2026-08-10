@@ -29,10 +29,23 @@ public class TitleMenu : MonoBehaviour
 
         var bg = UIBuilder.NewUI("BG", canvasGO.transform, typeof(RectTransform), typeof(Image));
         UIBuilder.Stretch((RectTransform)bg.transform);
-        bg.GetComponent<Image>().color = new Color(0.05f, 0.06f, 0.09f, 1f);
+        var bgImage = bg.GetComponent<Image>();
+        bgImage.sprite = Resources.Load<Sprite>("UI/TitleBackground-v2");
+        bgImage.color = bgImage.sprite != null ? Color.white : new Color(0.05f, 0.06f, 0.09f, 1f);
+        bgImage.raycastTarget = false;
+
+        // 중앙 UI 가독성 패널. 키아트는 비치되 제목과 버튼 뒤의 명암을 일정하게 유지한다.
+        var menuShade = UIBuilder.NewUI("MenuShade", canvasGO.transform, typeof(RectTransform), typeof(Image));
+        UIBuilder.SetAnchors((RectTransform)menuShade.transform, new Vector2(0.29f, 0.08f), new Vector2(0.71f, 0.88f));
+        var shadeImage = menuShade.GetComponent<Image>();
+        shadeImage.color = new Color(0.015f, 0.025f, 0.04f, 0.58f);
+        shadeImage.raycastTarget = false;
 
         var title = UIBuilder.Text(canvasGO.transform, "Title", "BLOCK ADVENTURE", 120, new Color(1f, 0.85f, 0.3f), TextAnchor.MiddleCenter);
         UIBuilder.SetAnchors(title.rectTransform, new Vector2(0.1f, 0.62f), new Vector2(0.9f, 0.85f));
+        var titleShadow = title.gameObject.AddComponent<Shadow>();
+        titleShadow.effectColor = new Color(0f, 0f, 0f, 0.9f);
+        titleShadow.effectDistance = new Vector2(5f, -5f);
 
         bool hasSave = SaveSystem.HasSave();
 
@@ -60,6 +73,7 @@ public class TitleMenu : MonoBehaviour
 
     void OnNewGame()
     {
+        CoopClient.Instance?.Disconnect();
         CoopSession.Reset();   // 싱글 새 게임은 협동 모드 해제
         SaveSystem.Delete();
         Run.StartNew();
