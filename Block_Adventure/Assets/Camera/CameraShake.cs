@@ -41,6 +41,7 @@ public class CameraShake : MonoBehaviour
     // �ܺο��� �� �Լ��� ȣ���ϸ� ��鸲!
     public void TriggerShake(float duration, float magnitude)
     {
+        if (!GameSettingsUI.ScreenShake) return;
         shakeDuration = duration;
         shakeMagnitude = magnitude;
         originalPos = transform.localPosition; // ���� ��ġ ������ ���

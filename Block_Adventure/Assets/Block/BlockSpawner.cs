@@ -95,6 +95,7 @@ public class BlockSpawner : MonoBehaviour
     // 확정된 NextBlock 정보로 실제 블록 인스턴스 생성 + 색 주입 + 초기화
     void SpawnFrom(NextBlock nb)
     {
+        AudioManager.Play(GameSound.BlockSpawn, 0.42f);
         int spawnX = Mathf.RoundToInt(myGrid.data.width / 2f);
         int spawnY = myGrid.data.height;
         Vector3 spawnPos = new Vector3(spawnX, spawnY, 0);
@@ -123,6 +124,7 @@ public class BlockSpawner : MonoBehaviour
     public void HoldCurrent()
     {
         if (!HasHoldRelic() || _holdUsedThisTurn || _activeMovement == null) return;
+        AudioManager.Play(GameSound.UiConfirm);
 
         Destroy(_activeMovement.gameObject);
         _activeMovement = null;

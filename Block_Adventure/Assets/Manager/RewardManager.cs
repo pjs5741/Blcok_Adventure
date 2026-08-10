@@ -33,6 +33,9 @@ public class RewardManager : MonoBehaviour
         blockCardButton.onClick.AddListener(ClickBlockButton);
         relicButton.onClick.AddListener(ClickRelicButton);
         skipButton.onClick.AddListener(ClickSkipButton);
+        blockCardButton.onClick.AddListener(() => AudioManager.Play(GameSound.UiClick));
+        relicButton.onClick.AddListener(() => AudioManager.Play(GameSound.Reward));
+        skipButton.onClick.AddListener(() => AudioManager.Play(GameSound.UiCancel));
 
         //--- 2026-07-15 골드 버튼 동적 생성(블록/유물 버튼과 같은 슬롯 스타일). RealignButtons가 위치 관리.
         goldButton = UIBuilder.Button(rewardSelectPanel.transform, "GoldButton", "골드 획득", 34, ClickGoldButton, new Color(0.55f, 0.45f, 0.15f));
@@ -64,6 +67,7 @@ public class RewardManager : MonoBehaviour
 
     public IEnumerator ShowReward(Monster monster = null)
     {
+        AudioManager.Play(GameSound.Reward);
         _isProceeded = false;
 
         //--- 2026-07-15 골드 보상: 자동 지급/텍스트 → 블록·유물처럼 버튼(슬롯)으로. 클릭 시 획득(스킵해도 안 잃도록 스킵 시 자동 수령).
@@ -122,6 +126,7 @@ public class RewardManager : MonoBehaviour
     {
         if (_pendingGold <= 0) return;
         Run.stats.gold += _pendingGold;
+        AudioManager.Play(GameSound.Gold);
         Debug.Log($"💰 골드 +{_pendingGold} 획득");
         _pendingGold = 0;
         goldButton.gameObject.SetActive(false);
@@ -157,6 +162,7 @@ public class RewardManager : MonoBehaviour
 
     public void OnCardSelected(GameObject blockPrefab, int colorID)
     {
+        AudioManager.Play(GameSound.Reward);
         //--- 2026-07-01 널 가드 (씬 전환/미배치 시 크래시 방지)
         if (GameManager.Instance != null && GameManager.Instance.spawner != null)
             GameManager.Instance.spawner.AddBlockToPool(blockPrefab, colorID);

@@ -147,6 +147,7 @@ public class EventPanel : MonoBehaviour
         var go = NewUI(name, parent, typeof(RectTransform), typeof(Image), typeof(Button));
         go.GetComponent<Image>().color = new Color(0.2f, 0.35f, 0.5f);
         go.GetComponent<Button>().onClick.AddListener(onClick);
+        go.GetComponent<Button>().onClick.AddListener(() => AudioManager.Play(GameSound.UiConfirm));
 
         var lbl = NewText("Label", go.transform, label, 30, TextAnchor.MiddleCenter);
         Stretch(lbl.rectTransform);

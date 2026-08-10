@@ -232,6 +232,7 @@ public partial class BlockGrid
 
     IEnumerator DevourRoutine(float radius)
     {
+        AudioManager.Play(GameSound.Devour);
         //--- 2026-07-13 예고된 중심이 있으면 그 자리(플레이어가 비웠으면 헛삼킴 — 회피 성공), 없으면 랜덤 폴백(협동 등)
         Vector2Int c;
         if (_hasDevourTelegraph)
@@ -332,6 +333,7 @@ public partial class BlockGrid
     //--- 2026-07-09 [몬스터 패턴] 얼림: 임의 색깔 블록 N개 빙결 — 색은 보이되 매칭 불가(줄클리어로만), turns턴 후 해동
     public void ApplyFreeze(int count, int turns)
     {
+        AudioManager.Play(GameSound.Freeze);
         var cands = new List<BlockColor>();
         for (int x = 0; x < data.width; x++)
             for (int y = 0; y < data.height; y++)
@@ -411,6 +413,7 @@ public partial class BlockGrid
     // 폭발: 반경 내 색깔 블록 회색화(금은 남김) + 폭탄 소멸 + 셰이크
     void ExplodeBomb(int bx, int by)
     {
+        AudioManager.Play(GameSound.Bomb);
         var fx = FxTuning.I;
         int r = Tuning.TimeBombRadius;
         for (int dx = -r; dx <= r; dx++)
@@ -437,6 +440,7 @@ public partial class BlockGrid
 
     IEnumerator GravityShiftRoutine(bool toLeft)
     {
+        AudioManager.Play(GameSound.Gravity);
         _gravityShifting = true;
         ApplyHorizontalGravity(toLeft);
         Debug.Log(toLeft ? "⬅ 중력 왼쪽으로 밀기" : "➡ 중력 오른쪽으로 밀기");
@@ -456,6 +460,7 @@ public partial class BlockGrid
     {
         if (_pivotTurns > 0) return;   // 이미 피벗 중이면 무시
         _pivotTurns = turns;
+        AudioManager.Play(GameSound.Pivot);
         StartCoroutine(PivotRoutine(ccw: true));    // 반시계 — 판이 플레이어 쪽으로 쓰러지는 느낌
         Debug.Log($"🔄 피벗 90도 회전 {turns}턴");
     }

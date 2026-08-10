@@ -480,6 +480,7 @@ public class GameManager : MonoBehaviour
 
     public void SetGameOver()
     {
+        AudioManager.Play(GameSound.Defeat);
         StopAllCoroutines();
         CurrentState = GameState.GameOver;
         Debug.Log("GAME OVER");
@@ -489,6 +490,7 @@ public class GameManager : MonoBehaviour
 
     public void SetGameClear()
     {
+        AudioManager.Play(GameSound.Victory);
         StopAllCoroutines();
         CurrentState = GameState.GameClear;
         Debug.Log("GAME CLEAR");

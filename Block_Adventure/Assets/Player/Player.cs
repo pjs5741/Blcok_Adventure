@@ -76,6 +76,7 @@ public class Player : MonoBehaviour
     {
         if (spriteRenderer != null)
         {
+            if (!GameSettingsUI.FlashEffects) yield break;
             spriteRenderer.color = Color.red;
             yield return new WaitForSeconds(0.1f);
             spriteRenderer.color = Color.white;
@@ -88,6 +89,7 @@ public class Player : MonoBehaviour
 
     public bool Attack(bool heavy)
     {
+        AudioManager.Play(heavy ? GameSound.PlayerHeavy : GameSound.PlayerSwing);
         if (heavy) return AnimHelper.TriggerOrFallback(animator, "heavyAttack", "basicAttack");
         animator.SetTrigger("basicAttack");
         return false;
@@ -95,6 +97,8 @@ public class Player : MonoBehaviour
 
     public void Hit(float fDamage)
     {
+        AudioManager.Play(GameSound.PlayerHit);
+        StartCoroutine(HitEffect());
     }
 
     public void KnockBack()
@@ -103,6 +107,7 @@ public class Player : MonoBehaviour
     }
     protected virtual void Die()
     {
+        AudioManager.Play(GameSound.PlayerDeath);
         // 기본 사망 연출: 그냥 꺼지기
         gameObject.SetActive(false);
     }

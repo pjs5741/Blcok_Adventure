@@ -49,6 +49,7 @@ public static class UIBuilder
         go.GetComponent<Image>().color = bg;
         var btn = go.GetComponent<Button>();
         if (onClick != null) btn.onClick.AddListener(onClick);
+        btn.onClick.AddListener(() => AudioManager.Play(GameSound.UiClick));
         if (label != null)
         {
             var t = Text(go.transform, "Label", label, labelSize, Color.white, TextAnchor.MiddleCenter);

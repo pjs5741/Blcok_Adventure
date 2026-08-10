@@ -345,6 +345,7 @@ public class MapManager : MonoBehaviour
 
     void OnNodeClicked(MapNode node)
     {
+        AudioManager.Play(GameSound.MapMove);
         //--- 2026-07-03 협동: 방장은 노드 선택(진행), 참여자는 이모트(의견). 실제 진행은 서버 goNode로.
         if (CoopSession.Active)
         {

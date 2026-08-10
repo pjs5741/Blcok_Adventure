@@ -186,6 +186,7 @@ public class RestManager : MonoBehaviour
     void ClearRow(int y)
     {
         if (clearsRemaining <= 0) return;
+        AudioManager.Play(GameSound.Heal);
         for (int x = 0; x < gridWidth; x++) Run.gridSnapshot[x, y] = 0;
         clearsRemaining--;
         BuildUI();

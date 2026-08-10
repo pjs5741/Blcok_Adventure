@@ -81,6 +81,10 @@ public partial class BlockGrid
 
                 ctx.lineMultiplier = GetLineMultiplier(ctx.lineClearCount);
                 ctx.isDoubleHit = (lineBlocks.Count > 0 && matchBlocks.Count > 0);
+                if (ctx.isDoubleHit) AudioManager.Play(GameSound.DoubleMatch);
+                else if (ctx.lineClearCount > 0) AudioManager.Play(GameSound.LineMatch);
+                else AudioManager.Play(GameSound.ColorMatch);
+                if (comboCount > 1) AudioManager.Play(GameSound.Combo, Mathf.Min(1f, 0.45f + comboCount * 0.1f), 1f + (comboCount - 1) * 0.06f);
 
                 float perBlock = playerStats.EffectiveDamage / playerStats.matchThreshold;   //--- 2026-07-01 공격 버프 포함
                 float comboMult = 1.0f + comboCount * playerStats.comboMultiplier;
@@ -217,6 +221,7 @@ public partial class BlockGrid
             }
 
             Debug.Log($"💣 폭탄 {bombs.Count}개 자동 폭발 → {toDestroy.Count}칸 파괴");
+            AudioManager.Play(GameSound.Bomb);
 
             foreach (Transform t in toDestroy)
             {

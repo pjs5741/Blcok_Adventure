@@ -140,6 +140,15 @@ sequenceDiagram
 - **.pxo/스프라이트 육안 확인**: 스트립 PNG를 직접 열어 색/방향/손 파지 확인.
 - **씬 YAML 편집**: 앵커/좌표 등 소수 값만. `m_LocalPosition` 등은 유일 문자열로 매칭.
 
+## 12. 오디오 / 설정
+
+- `AudioManager`는 `BeforeSceneLoad`에 자동 생성되고 `DontDestroyOnLoad`로 유지된다. 외부 음원 의존 없이 SFX와 루프 BGM을 런타임 합성하며, 몬스터 이름을 시드로 사용해 종별 음색과 피격 변형을 만든다.
+- 씬 테마: Title=`title`, Map/Event=`map`, Game=`battle`/`boss`, Shop/Rest=`rest`, End=`victory`/`defeat`. 전환은 1.2초 크로스페이드.
+- 효과음은 `GameSound` ID로 호출한다. 코드 생성 버튼은 `UIBuilder.Button`에서 클릭음을 자동 부착하며, 씬에 직렬화된 기존 버튼은 해당 매니저에서 별도 연결한다.
+- `GameSettingsUI`는 모든 씬 우상단에 자동 생성된다. 마스터/BGM/SFX/UI 볼륨, 음소거, 전체화면, 화면 흔들림, 번쩍임, 튜토리얼 초기화를 `PlayerPrefs`에 저장한다.
+- 설정창을 열면 싱글은 `timeScale=0`, 협동은 서버 타임아웃 때문에 시간을 유지하고 `GameSettingsUI.IsOpen`으로 로컬 블록 입력만 막는다.
+- 현재 오디오는 코드 합성 1차 패스다. 실제 플레이에서 음량/주파수/중복 레이어를 튜닝하고, 필요하면 같은 호출 API를 유지한 채 제작 WAV/OGG로 교체할 수 있다.
+
 ---
 
 ## 관련 미완/TODO

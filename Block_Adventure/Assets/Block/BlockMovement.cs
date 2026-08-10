@@ -36,7 +36,7 @@ public class BlockMovement : MonoBehaviour
     {
         // 초기화 안 됐거나, 굳었거나, 그리드 없으면 작동 X
         if (!isInitialized || isLocked || myGrid == null) return;
-        if (ContextTutorial.IsPaused) return;   //--- 2026-07-09 컨텍스트 튜토리얼 중 조작 차단(키 이동은 시간 무관이라 별도 차단 필요)
+        if (ContextTutorial.IsPaused || GameSettingsUI.IsOpen) return;   // 튜토리얼/설정 중 입력 차단. 협동 설정은 timeScale을 멈추지 않으므로 필수.
 
         if (Input.GetKeyDown(KeyCode.LeftArrow)) { MoveHorizontal(Vector3.left); _moveTimer = _moveInitDelay; }
         else if (Input.GetKeyDown(KeyCode.RightArrow)) { MoveHorizontal(Vector3.right); _moveTimer = _moveInitDelay; }
@@ -58,14 +58,16 @@ public class BlockMovement : MonoBehaviour
         if (!IsInsideWalls())
         {
             transform.position -= direction;
+            AudioManager.Play(GameSound.BlockBlocked, 0.45f);
             return;
         }
+        AudioManager.Play(GameSound.BlockMove, 0.36f);
         SnapToFloor();
     }
 
     void RotateBlock(int angle)
     {
-        if (blockData != null && !blockData.allowRotation) return;
+        if (blockData != null && !blockData.allowRotation) { AudioManager.Play(GameSound.BlockBlocked, 0.45f); return; }
 
         transform.Rotate(0, 0, angle);
         if (!ResolveWallCollision())
@@ -80,6 +82,7 @@ public class BlockMovement : MonoBehaviour
             SnapToFloor();
         }
         KeepChildrenUpright();
+        AudioManager.Play(GameSound.BlockRotate, 0.55f);
     }
 
     // 부모 회전과 무관하게 각 셀(아이콘)은 똑바로
@@ -93,6 +96,7 @@ public class BlockMovement : MonoBehaviour
     {
         if (isLocked) return;
         isLocked = true;
+        AudioManager.Play(GameSound.BlockLand, 0.75f);
 
         float endAlpha = (blockData != null) ? blockData.lockedAlpha : 1.0f;
         SetTransparency(endAlpha);

@@ -306,6 +306,7 @@ public class Monster : MonoBehaviour
             return;
         }
 
+        AudioManager.PlayMonster(damage >= maxHp * Tuning.HitKnockbackRatio ? GameSound.MonsterHeavyHit : GameSound.MonsterHit, gameObject.name);
         Hit(damage);
         // UpdateUI 즉시 갱신 제거 → Update()에서 체력바 보간 (2026-07-01)
         StartCoroutine(HitEffect());
@@ -320,6 +321,7 @@ public class Monster : MonoBehaviour
     //--- 2026-07-09 광폭화 연출: 셰이크 + 붉은 틴트 + 크기 업. 이후 줄추가가 EnrageRows개(AttackCoroutine).
     IEnumerator EnrageRoutine()
     {
+        AudioManager.PlayMonster(GameSound.Enrage, gameObject.name);
         _enraged = true;
         var fx = FxTuning.I;
         Debug.Log($"😡 {gameObject.name} 광폭화! (체력 {Tuning.EnrageHpRatio:P0} 이하)");
@@ -387,6 +389,7 @@ public class Monster : MonoBehaviour
     protected virtual void Die()
     {
         isDead = true;
+        AudioManager.PlayMonster(GameSound.MonsterDeath, gameObject.name);
         //--- 2026-07-06 골드는 보상창(RewardManager)에서 눈에 보이게 지급 → 여기선 조용히 안 올림
         Debug.Log($"💀 {gameObject.name} 사망!");
 
@@ -469,6 +472,7 @@ public class Monster : MonoBehaviour
     {
         if (spriteRenderer != null)
         {
+            if (!GameSettingsUI.FlashEffects) yield break;
             _hitting = true;
             spriteRenderer.color = Color.red;
             yield return new WaitForSeconds(0.1f);
@@ -479,6 +483,7 @@ public class Monster : MonoBehaviour
     
     public virtual IEnumerator AttackCoroutine()
     {
+        AudioManager.PlayMonster(IsCastIntent(CurrentIntent) ? GameSound.MonsterCast : GameSound.MonsterAttack, gameObject.name);
         //--- 2026-07-09 판 회전은 전용 연출: 점프해서 그리드 상단을 가격하고 착지 → 그다음 판이 삐걱→넘어짐(ApplyPivot 내부).
         // 그 외 인텐트는 기존 제자리 공격 모션.
         if (CurrentIntent == MonsterIntent.Pivot)
@@ -512,15 +517,18 @@ public class Monster : MonoBehaviour
                     GameManager.Instance.blockGrid.ShiftAndCreateRow(99, Color.gray);
                 break;
             case MonsterIntent.ConvertBlocks:
+                AudioManager.Play(GameSound.Corrupt);
                 GameManager.Instance.blockGrid.ApplyCorruption(Tuning.ConvertSpotCount, Tuning.ConvertSpotRadius);
                 break;
             case MonsterIntent.Blind:
                 GameManager.Instance.blockGrid.ApplyBlind(3);
                 break;
             case MonsterIntent.GravityShift:
+                AudioManager.Play(GameSound.Gravity);
                 GameManager.Instance.blockGrid.ApplyGravityShift(true);
                 break;
             case MonsterIntent.GravityShiftRight:
+                AudioManager.Play(GameSound.Gravity);
                 GameManager.Instance.blockGrid.ApplyGravityShift(false);
                 break;
             //--- 2026-07-09 Pivot은 위의 전용 연출 분기로 이동
@@ -528,20 +536,25 @@ public class Monster : MonoBehaviour
             //     GameManager.Instance.blockGrid.ApplyPivot(3);
             //     break;
             case MonsterIntent.SelfCleanse:
+                AudioManager.Play(GameSound.Cleanse);
                 CleanseSelf();
                 break;
             case MonsterIntent.Dispel:
+                AudioManager.Play(GameSound.Dispel);
                 if (Run.IsInitialized) { Run.stats.shieldStacks = 0; Run.stats.buffAttack = 0f; }
                 Debug.Log($"✖ {gameObject.name} 디스펠 → 플레이어 버프 제거");
                 break;
             //--- 2026-07-09 신규 패턴
             case MonsterIntent.Freeze:
+                AudioManager.Play(GameSound.Freeze);
                 GameManager.Instance.blockGrid.ApplyFreeze(Tuning.FreezeCount, Tuning.FreezeTurns);
                 break;
             case MonsterIntent.TimeBomb:
+                AudioManager.Play(GameSound.Telegraph);
                 GameManager.Instance.blockGrid.ApplyTimeBomb(Tuning.TimeBombTurns);
                 break;
             case MonsterIntent.Devour:
+                AudioManager.Play(GameSound.Devour);
                 GameManager.Instance.blockGrid.ApplyDevour(CurrentDevourRadius);   //--- 2026-07-15 삼킬수록 반경↑
                 break;
         }
