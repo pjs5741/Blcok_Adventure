@@ -13,35 +13,39 @@ public static class BattleControlsGuide
         var canvasGo = new GameObject("BattleControlsGuide", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         var canvas = canvasGo.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 25;
+        // 덱 버튼(15000) 바로 아래. 서로 영역은 분리하되 덱 팝업은 항상 가이드보다 위에 둔다.
+        canvas.sortingOrder = 14900;
         UIScale.Configure(canvasGo.GetComponent<CanvasScaler>());
 
-        // 화면 왼쪽 세로 여백에만 배치. 전투판과 튜토리얼을 가리지 않도록 폭을 제한한다.
-        var root = UIBuilder.NewUI("Root", canvasGo.transform, typeof(RectTransform), typeof(CanvasGroup));
-        UIBuilder.SetAnchors((RectTransform)root.transform, new Vector2(0.012f, 0.13f), new Vector2(0.245f, 0.86f));
+        // 덱 버튼은 화면 x=0~11%, y=44~61%를 사용한다. 가이드는 그 오른쪽 열에 완전히 분리한다.
+        var root = UIBuilder.NewUI("Root", canvasGo.transform, typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
+        UIBuilder.SetAnchors((RectTransform)root.transform, new Vector2(0.115f, 0.18f), new Vector2(0.255f, 0.82f));
+        root.GetComponent<Image>().color = new Color(0.025f, 0.035f, 0.06f, 0.88f);
+        root.GetComponent<Image>().raycastTarget = false;
         root.GetComponent<CanvasGroup>().alpha = 0.9f;
 
         var art = UIBuilder.NewUI("KeyboardArt", root.transform, typeof(RectTransform), typeof(Image));
-        UIBuilder.SetAnchors((RectTransform)art.transform, new Vector2(0f, 0f), new Vector2(0.52f, 1f));
+        UIBuilder.SetAnchors((RectTransform)art.transform, new Vector2(0.02f, 0.29f), new Vector2(0.98f, 0.99f));
         var image = art.GetComponent<Image>(); image.sprite = sprite; image.preserveAspect = true; image.raycastTarget = false;
 
-        MakeLabel(root.transform, "Move", "이동", "방향키", 0.63f, 0.81f);
-        MakeLabel(root.transform, "Rotate", "블록 회전", "A  /  S", 0.38f, 0.57f);
-        MakeLabel(root.transform, "Drop", "즉시 놓기", "SPACE", 0.12f, 0.31f);
+        // 이미지 아래에 바로 붙는 단일 설명부. 키캡과 설명이 좌우로 따로 놀지 않도록 한 줄씩 정렬한다.
+        MakeLabel(root.transform, "Move", "방향키", "이동", 0.205f, 0.275f);
+        MakeLabel(root.transform, "Rotate", "A / S", "회전", 0.135f, 0.205f);
+        MakeLabel(root.transform, "Drop", "SPACE", "즉시 놓기", 0.065f, 0.135f);
 
-        var hint = UIBuilder.Text(root.transform, "Hint", "블록을 움직여\n색을 맞추고 줄을 완성하세요", 18,
-            new Color(0.67f, 0.72f, 0.82f), TextAnchor.UpperCenter);
-        UIBuilder.SetAnchors(hint.rectTransform, new Vector2(0.50f, 0f), new Vector2(1f, 0.11f));
+        var hint = UIBuilder.Text(root.transform, "Hint", "같은 색을 맞추고 줄을 완성하세요", 15,
+            new Color(0.67f, 0.72f, 0.82f), TextAnchor.MiddleCenter);
+        UIBuilder.SetAnchors(hint.rectTransform, new Vector2(0.04f, 0.005f), new Vector2(0.96f, 0.06f));
         hint.raycastTarget = false;
     }
 
-    static void MakeLabel(Transform parent, string name, string title, string keys, float y0, float y1)
+    static void MakeLabel(Transform parent, string name, string keys, string action, float y0, float y1)
     {
-        var titleText = UIBuilder.Text(parent, name + "Title", title, 23, new Color(1f, 0.84f, 0.32f), TextAnchor.LowerCenter);
-        UIBuilder.SetAnchors(titleText.rectTransform, new Vector2(0.50f, y0 + (y1 - y0) * 0.48f), new Vector2(1f, y1));
-        titleText.font = UIFont.Bold; titleText.raycastTarget = false;
-        var keyText = UIBuilder.Text(parent, name + "Keys", keys, 19, Color.white, TextAnchor.UpperCenter);
-        UIBuilder.SetAnchors(keyText.rectTransform, new Vector2(0.50f, y0), new Vector2(1f, y0 + (y1 - y0) * 0.48f));
-        keyText.raycastTarget = false;
+        var keyText = UIBuilder.Text(parent, name + "Keys", keys, 18, new Color(1f, 0.84f, 0.32f), TextAnchor.MiddleRight);
+        UIBuilder.SetAnchors(keyText.rectTransform, new Vector2(0.06f, y0), new Vector2(0.48f, y1));
+        keyText.font = UIFont.Bold; keyText.raycastTarget = false;
+        var actionText = UIBuilder.Text(parent, name + "Action", action, 18, Color.white, TextAnchor.MiddleLeft);
+        UIBuilder.SetAnchors(actionText.rectTransform, new Vector2(0.55f, y0), new Vector2(0.96f, y1));
+        actionText.raycastTarget = false;
     }
 }
