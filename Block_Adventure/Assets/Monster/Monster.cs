@@ -69,6 +69,14 @@ public class Monster : MonoBehaviour
         _hud.Build(GetComponentInChildren<Canvas>());   //--- 2026-07-23 머리 위 HUD(인텐트/카운트다운/배지) 구성
         ApplyNodeProfile();   // 현재 노드 타입에 맞는 몬스터 프로필 적용 (HP/색/패턴풀)
         Init();
+
+        // GameManager.Start와 Monster.Start의 실행 순서는 보장되지 않는다. 어느 쪽이 먼저 실행돼도
+        // 협동 서버가 확정한 HP/카운트다운이 최종값이 되도록 Monster 초기화 마지막에도 적용한다.
+        if (CoopSession.Active)
+        {
+            if (CoopSession.MonsterMaxHp > 0) SetMaxHp(CoopSession.MonsterMaxHp);
+            SetAttackCountdown(CoopSession.AttackCountdown);
+        }
     }
 
     //--- 2026-06-25 노드별 몬스터 배정: 현재 노드 타입에 맞는 프로필을 골라 적용
@@ -76,7 +84,16 @@ public class Monster : MonoBehaviour
     {
         var node = Run.mapState?.GetNode(Run.mapState.currentNodeId);
         NodeType type = node != null ? node.type : NodeType.Battle;
-        SetProfile(MonsterRegistry.GetForNode(type));
+        //--- 2026-08-24 협동 몬스터 외형 불일치 수정.
+        // 기존에는 Monster.Start가 양쪽 클라이언트에서 로컬 Random으로 먼저 프로필을 골랐고,
+        // GameManager.SetupCoop의 시드 프로필 적용보다 실행 순서가 앞서면 _artApplied 때문에
+        // 최초의 서로 다른 외형(슬라임/좀비)이 남았다. 협동에서는 첫 선택부터 서버 공유 시드만 사용한다.
+        MonsterProfile profile = CoopSession.Active
+            ? MonsterRegistry.GetForNode(type, CoopSession.MonsterSeed)
+            : MonsterRegistry.GetForNode(type);
+        SetProfile(profile);
+        if (CoopSession.Active)
+            Debug.Log($"[Coop] 몬스터 동기화 seed={CoopSession.MonsterSeed}, profile={profile?.name}");
     }
 
     public void SetProfile(MonsterProfile p)
