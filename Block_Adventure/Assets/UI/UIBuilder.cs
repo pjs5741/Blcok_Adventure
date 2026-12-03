@@ -11,6 +11,7 @@ public static class UIBuilder
         var go = new GameObject(name, comps);
         go.layer = LayerMask.NameToLayer("UI");
         go.transform.SetParent(parent, false);
+        if (go.transform is RectTransform rect && parent is RectTransform) Stretch(rect);
         return go;
     }
 
@@ -21,6 +22,31 @@ public static class UIBuilder
     }
 
     public static void Stretch(RectTransform rt) => SetAnchors(rt, Vector2.zero, Vector2.one);
+
+    // position과 size는 부모 크기에 대한 비율. pivot은 요소 안의 기준점이다.
+    public static void SetRect(RectTransform rt, Vector2 position, Vector2 size, Vector2 pivot)
+    {
+        rt.pivot = pivot;
+        Vector2 min = position - Vector2.Scale(size, pivot);
+        SetAnchors(rt, min, min + size);
+    }
+
+    // 각 행의 높이와 간격은 뷰포트 비율. 항목이 늘면 콘텐츠만 아래로 확장한다.
+    public static void LayoutScrollGrid(RectTransform content,
+        System.Collections.Generic.IReadOnlyList<RectTransform> items, int columns,
+        float rowHeight, Vector2 gap)
+    {
+        int rows = Mathf.CeilToInt(items.Count / (float)columns);
+        float height = Mathf.Max(1f, rows * (rowHeight + gap.y) + gap.y);
+        SetRect(content, Vector2.up, new Vector2(1f, height), Vector2.up);
+        float width = (1f - (columns + 1) * gap.x) / columns;
+        for (int i = 0; i < items.Count; i++)
+        {
+            float x = gap.x + (i % columns) * (width + gap.x);
+            float top = 1f - (gap.y + (i / columns) * (rowHeight + gap.y)) / height;
+            SetRect(items[i], new Vector2(x, top), new Vector2(width, rowHeight / height), Vector2.up);
+        }
+    }
 
     public static Text Text(Transform parent, string name, string content, int fontSize, Color color, TextAnchor align)
     {

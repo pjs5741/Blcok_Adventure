@@ -132,10 +132,8 @@ public class RestManager : MonoBehaviour
                 cell.layer = LayerMask.NameToLayer("UI");
 
                 RectTransform rt = cell.GetComponent<RectTransform>();
-                rt.anchorMin = new Vector2(x * cellW, y * cellH);
-                rt.anchorMax = new Vector2((x + 1) * cellW, (y + 1) * cellH);
-                rt.anchoredPosition = Vector2.zero;
-                rt.sizeDelta = new Vector2(-2, -2);
+                UIBuilder.SetAnchors(rt, new Vector2((x + 0.04f) * cellW, (y + 0.04f) * cellH),
+                    new Vector2((x + 0.96f) * cellW, (y + 0.96f) * cellH));
 
                 Image img = cell.GetComponent<Image>();
                 img.color = ColorByID(colorID);
@@ -156,10 +154,8 @@ public class RestManager : MonoBehaviour
             btnGO.layer = LayerMask.NameToLayer("UI");
 
             RectTransform rt = btnGO.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0, y * btnH);
-            rt.anchorMax = new Vector2(1, (y + 1) * btnH);
-            rt.anchoredPosition = Vector2.zero;
-            rt.sizeDelta = new Vector2(-4, -4);
+            UIBuilder.SetAnchors(rt, new Vector2(0.02f, (y + 0.06f) * btnH),
+                new Vector2(0.98f, (y + 0.94f) * btnH));
 
             Image img = btnGO.GetComponent<Image>();
             bool empty = blocks == 0;

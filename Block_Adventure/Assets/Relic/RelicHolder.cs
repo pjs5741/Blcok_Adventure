@@ -35,8 +35,14 @@ public class RelicHolder : MonoBehaviour
         GameObject iconGO = new GameObject(relic.Name, typeof(RectTransform), typeof(Image));
         iconGO.transform.SetParent(listPanel, false);
 
-        RectTransform rt = iconGO.GetComponent<RectTransform>();
-        rt.sizeDelta = new Vector2(56, 56);
+        int columns = 12;
+        int rows = Mathf.Max(1, Mathf.CeilToInt(listPanel.childCount / (float)columns));
+        for (int i = 0; i < listPanel.childCount; i++)
+        {
+            var icon = (RectTransform)listPanel.GetChild(i);
+            UIBuilder.SetRect(icon, new Vector2((i % columns + 0.5f) / columns, 1f - (i / columns + 0.5f) / rows),
+                new Vector2(0.8f / columns, 0.8f / rows), Vector2.one * 0.5f);
+        }
 
         Image img = iconGO.GetComponent<Image>();
         img.sprite = relic.GetIcon();

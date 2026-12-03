@@ -41,8 +41,42 @@ public class RewardManager : MonoBehaviour
         goldButton = UIBuilder.Button(rewardSelectPanel.transform, "GoldButton", "골드 획득", 34, ClickGoldButton, new Color(0.55f, 0.45f, 0.15f));
         goldButton.gameObject.SetActive(false);
 
+        //--- 2026-08-24 WebGL 보상 글씨 가독성: 씬에 저장된 LegacyRuntime 폰트는 WebGL에서 한글이
+        // 매우 흐리거나 거의 안 보일 수 있다. 보상 패널의 기존 Text까지 프로젝트 한글 폰트로 강제한다.
+        NormalizeRewardTypography();
+
         cardSelectPanel.SetActive(false);
         rewardSelectPanel.SetActive(false);
+    }
+
+    void NormalizeRewardTypography()
+    {
+        ApplyTypography(rewardSelectPanel);
+        ApplyTypography(cardSelectPanel);
+    }
+
+    static void ApplyTypography(GameObject panel)
+    {
+        if (panel == null) return;
+        foreach (var text in panel.GetComponentsInChildren<Text>(true))
+        {
+            text.font = UIFont.Bold;
+            Color c = text.color;
+            c.a = 1f;
+            text.color = c;
+
+            if (text.gameObject.name == "TitleText") text.fontSize = Mathf.Max(text.fontSize, 72);
+            else if (text.transform.parent != null && text.transform.parent.GetComponent<Button>() != null)
+                text.fontSize = Mathf.Max(text.fontSize, 36);
+
+            if (text.GetComponent<Outline>() == null)
+            {
+                var outline = text.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color(0f, 0f, 0f, 0.92f);
+                outline.effectDistance = new Vector2(2f, -2f);
+                outline.useGraphicAlpha = true;
+            }
+        }
     }
 
     private void Init()

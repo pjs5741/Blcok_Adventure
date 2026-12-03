@@ -17,12 +17,13 @@ public static class BattleControlsGuide
         canvas.sortingOrder = 14900;
         UIScale.Configure(canvasGo.GetComponent<CanvasScaler>());
 
-        // 덱 버튼은 화면 x=0~11%, y=44~61%를 사용한다. 가이드는 그 오른쪽 열에 완전히 분리한다.
+        // 플레이어 캐릭터가 화면 좌측 중단에 있으므로 그 옆 열을 쓰지 않는다.
+        // 덱 버튼(x=0~11%, y=44~61%) 바로 위인 좌측 상단에 세로로 이어 붙인다.
         var root = UIBuilder.NewUI("Root", canvasGo.transform, typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
-        UIBuilder.SetAnchors((RectTransform)root.transform, new Vector2(0.115f, 0.18f), new Vector2(0.255f, 0.82f));
+        UIBuilder.SetAnchors((RectTransform)root.transform, new Vector2(0.005f, 0.62f), new Vector2(0.15f, 0.99f));
         root.GetComponent<Image>().color = new Color(0.025f, 0.035f, 0.06f, 0.88f);
         root.GetComponent<Image>().raycastTarget = false;
-        root.GetComponent<CanvasGroup>().alpha = 0.9f;
+        root.GetComponent<CanvasGroup>().alpha = 1f;   // 자식 Text까지 흐려지지 않게 불투명 유지
 
         var art = UIBuilder.NewUI("KeyboardArt", root.transform, typeof(RectTransform), typeof(Image));
         UIBuilder.SetAnchors((RectTransform)art.transform, new Vector2(0.02f, 0.29f), new Vector2(0.98f, 0.99f));
@@ -33,19 +34,27 @@ public static class BattleControlsGuide
         MakeLabel(root.transform, "Rotate", "A / S", "회전", 0.135f, 0.205f);
         MakeLabel(root.transform, "Drop", "SPACE", "즉시 놓기", 0.065f, 0.135f);
 
-        var hint = UIBuilder.Text(root.transform, "Hint", "같은 색을 맞추고 줄을 완성하세요", 15,
-            new Color(0.67f, 0.72f, 0.82f), TextAnchor.MiddleCenter);
+        var hint = UIBuilder.Text(root.transform, "Hint", "같은 색을 맞추고 줄을 완성하세요", 18,
+            new Color(0.84f, 0.88f, 0.96f), TextAnchor.MiddleCenter);
         UIBuilder.SetAnchors(hint.rectTransform, new Vector2(0.04f, 0.005f), new Vector2(0.96f, 0.06f));
-        hint.raycastTarget = false;
+        hint.font = UIFont.Bold; hint.raycastTarget = false; AddOutline(hint);
     }
 
     static void MakeLabel(Transform parent, string name, string keys, string action, float y0, float y1)
     {
-        var keyText = UIBuilder.Text(parent, name + "Keys", keys, 18, new Color(1f, 0.84f, 0.32f), TextAnchor.MiddleRight);
-        UIBuilder.SetAnchors(keyText.rectTransform, new Vector2(0.06f, y0), new Vector2(0.48f, y1));
-        keyText.font = UIFont.Bold; keyText.raycastTarget = false;
-        var actionText = UIBuilder.Text(parent, name + "Action", action, 18, Color.white, TextAnchor.MiddleLeft);
-        UIBuilder.SetAnchors(actionText.rectTransform, new Vector2(0.55f, y0), new Vector2(0.96f, y1));
-        actionText.raycastTarget = false;
+        var keyText = UIBuilder.Text(parent, name + "Keys", keys, 24, new Color(1f, 0.86f, 0.34f), TextAnchor.MiddleRight);
+        UIBuilder.SetAnchors(keyText.rectTransform, new Vector2(0.035f, y0), new Vector2(0.47f, y1));
+        keyText.font = UIFont.Bold; keyText.raycastTarget = false; AddOutline(keyText);
+        var actionText = UIBuilder.Text(parent, name + "Action", action, 23, Color.white, TextAnchor.MiddleLeft);
+        UIBuilder.SetAnchors(actionText.rectTransform, new Vector2(0.52f, y0), new Vector2(0.98f, y1));
+        actionText.font = UIFont.Bold; actionText.raycastTarget = false; AddOutline(actionText);
+    }
+
+    static void AddOutline(Text text)
+    {
+        var outline = text.gameObject.AddComponent<Outline>();
+        outline.effectColor = new Color(0f, 0f, 0f, 0.95f);
+        outline.effectDistance = new Vector2(2f, -2f);
+        outline.useGraphicAlpha = true;
     }
 }

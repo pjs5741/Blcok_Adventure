@@ -12,6 +12,7 @@ public class DeckEditPanel : MonoBehaviour
     private string _titleOverride;
     private System.Action _onChanged;
     private RectTransform _grid;
+    private readonly System.Collections.Generic.List<RectTransform> _cards = new();
     private Text _header;
     private GameObject _root;
 
@@ -48,25 +49,9 @@ public class DeckEditPanel : MonoBehaviour
         var scrollGO = UIBuilder.NewUI("Scroll", _root.transform, typeof(RectTransform), typeof(ScrollRect), typeof(RectMask2D));
         UIBuilder.SetAnchors((RectTransform)scrollGO.transform, new Vector2(0.08f, 0.16f), new Vector2(0.92f, 0.86f));
 
-        var contentGO = UIBuilder.NewUI("Content", scrollGO.transform, typeof(RectTransform), typeof(GridLayoutGroup), typeof(ContentSizeFitter));
+        var contentGO = UIBuilder.NewUI("Content", scrollGO.transform, typeof(RectTransform));
         _grid = (RectTransform)contentGO.transform;
-        _grid.anchorMin = new Vector2(0f, 1f);   // 상단 스트레치 → 위에서부터 아래로 늘어남
-        _grid.anchorMax = new Vector2(1f, 1f);
-        _grid.pivot = new Vector2(0.5f, 1f);
-        _grid.offsetMin = new Vector2(0f, 0f);
-        _grid.offsetMax = new Vector2(0f, 0f);
-        _grid.anchoredPosition = Vector2.zero;
-
-        var glg = contentGO.GetComponent<GridLayoutGroup>();
-        glg.cellSize = new Vector2(210, 240);
-        glg.spacing = new Vector2(18, 18);
-        glg.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-        glg.constraintCount = 4;
-        glg.childAlignment = TextAnchor.UpperCenter;
-
-        var fitter = contentGO.GetComponent<ContentSizeFitter>();
-        fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;   // 폭은 앵커 스트레치
-        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;     // 높이는 카드 수에 맞춰 늘어남
+        UIBuilder.Stretch(_grid);
 
         var scroll = scrollGO.GetComponent<ScrollRect>();
         scroll.content = _grid;
@@ -82,13 +67,15 @@ public class DeckEditPanel : MonoBehaviour
 
     void Rebuild()
     {
-        foreach (Transform c in _grid) Destroy(c.gameObject);
+        foreach (Transform c in _grid) { c.gameObject.SetActive(false); Destroy(c.gameObject); }
+        _cards.Clear();
 
         if (_entries != null)
             foreach (var e in _entries) MakeCard(e.shape, e.color, -1);   // 리스트 뷰(제거 불가)
         else
             for (int i = 0; i < Run.deck.Count; i++) MakeCard(Run.deck[i].blockName, Run.deck[i].colorID, i);
 
+        UIBuilder.LayoutScrollGrid(_grid, _cards, 4, 0.30f, new Vector2(0.012f, 0.02f));
         UpdateHeader();
     }
 
@@ -98,6 +85,7 @@ public class DeckEditPanel : MonoBehaviour
         UnityEngine.Events.UnityAction onClick = removeIdx >= 0 ? (() => TryRemove(removeIdx)) : (UnityEngine.Events.UnityAction)null;
         var btn = UIBuilder.Button(_grid, "Card", null, 0, onClick, new Color(0.12f, 0.13f, 0.17f));
         var slot = (RectTransform)btn.transform;
+        _cards.Add(slot);
 
         var tip = btn.gameObject.AddComponent<TooltipTarget>();
         tip.title = BlockColors.Name(colorID);   // 모양 글자(S/J/L 등) 빼고 효과 이름만
@@ -105,7 +93,7 @@ public class DeckEditPanel : MonoBehaviour
 
         var shapeHost = UIBuilder.NewUI("Shape", slot, typeof(RectTransform));
         UIBuilder.SetAnchors((RectTransform)shapeHost.transform, new Vector2(0.08f, 0.36f), new Vector2(0.92f, 0.95f));
-        ShapeMiniView.Build((RectTransform)shapeHost.transform, shape, colorID, 34f);
+        ShapeMiniView.Build((RectTransform)shapeHost.transform, shape, colorID);
 
         var lbl = UIBuilder.Text(slot, "Eff", BlockColors.Name(colorID), 30, new Color(0.92f, 0.92f, 0.96f), TextAnchor.MiddleCenter);
         lbl.raycastTarget = false;

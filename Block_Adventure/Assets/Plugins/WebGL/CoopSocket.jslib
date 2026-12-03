@@ -4,11 +4,16 @@ mergeInto(LibraryManager.library, {
   CoopConnect: function (urlPtr) {
     var url = UTF8ToString(urlPtr);
     try {
-      window.coopWs = new WebSocket(url);
-      window.coopWs.onopen    = function ()  { SendMessage('CoopClient', 'OnSocketOpen'); };
-      window.coopWs.onmessage = function (e) { SendMessage('CoopClient', 'OnSocketMessage', e.data); };
-      window.coopWs.onclose   = function ()  { SendMessage('CoopClient', 'OnSocketClose'); };
-      window.coopWs.onerror   = function ()  { SendMessage('CoopClient', 'OnSocketClose'); };
+      if (window.coopWs) {
+        window.coopWs.onopen = window.coopWs.onmessage = window.coopWs.onclose = window.coopWs.onerror = null;
+        try { window.coopWs.close(); } catch (e) {}
+      }
+      var ws = new WebSocket(url);
+      window.coopWs = ws;
+      ws.onopen    = function ()  { if (window.coopWs === ws) SendMessage('CoopClient', 'OnSocketOpen'); };
+      ws.onmessage = function (e) { if (window.coopWs === ws) SendMessage('CoopClient', 'OnSocketMessage', e.data); };
+      ws.onclose   = function ()  { if (window.coopWs === ws) { window.coopWs = null; SendMessage('CoopClient', 'OnSocketClose'); } };
+      ws.onerror   = function ()  { if (window.coopWs === ws) SendMessage('CoopClient', 'OnSocketClose'); };
     } catch (err) {
       SendMessage('CoopClient', 'OnSocketClose');
     }
@@ -21,6 +26,7 @@ mergeInto(LibraryManager.library, {
 
   CoopClose: function () {
     if (window.coopWs) {
+      window.coopWs.onopen = window.coopWs.onmessage = window.coopWs.onclose = window.coopWs.onerror = null;
       try { window.coopWs.close(); } catch (e) {}
       window.coopWs = null;
     }

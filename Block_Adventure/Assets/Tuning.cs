@@ -57,6 +57,4 @@ public static class Tuning
     public const float PreviewBoardMargin = 2.2f;     // 미리보기·홀드와 보드 모서리 간격
 
     //--- 2026-07-01 상태 뱃지(플레이어 버프 / 몬스터 디버프) 공용 크기·간격 — 버프/디버프 시각 통일
-    public const float BadgeSize = 48f;               // 뱃지 한 변(px)
-    public const float BadgeSpacing = 54f;            // 뱃지 간 가로 간격(px)
 }

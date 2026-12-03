@@ -6,6 +6,13 @@ using Random = UnityEngine.Random;
 
 public partial class BlockGrid
 {
+    System.Random _patternRandom;
+    public void SetPatternSeed(int seed) => _patternRandom = new System.Random(seed);
+    int PatternRange(int min, int max) => CoopSession.Active && _patternRandom != null
+        ? _patternRandom.Next(min, max) : Random.Range(min, max);
+    float PatternValue => CoopSession.Active && _patternRandom != null
+        ? (float)_patternRandom.NextDouble() : Random.value;
+
     public void ShiftAllRowsUp()
     {
         for (int y = data.height - 2; y >= 0; y--)
@@ -39,7 +46,7 @@ public partial class BlockGrid
             }
         }
 
-        int holeIndex = Random.Range(0, data.width);
+        int holeIndex = PatternRange(0, data.width);
 
         for (int x = 0; x < data.width; x++)
         {
@@ -54,7 +61,7 @@ public partial class BlockGrid
 
         //--- 2026-07-09 컨텍스트 튜토리얼: 첫 회색 줄 생성 순간
         ContextTutorial.Show("gray", new Vector3((data.width - 1) / 2f, 0f, 0f), 3.2f, "회색 블록",
-            "몬스터가 만든 회색 블록은 색깔 매칭이 안 됩니다.\n컬러 블록과 함께 가로 한 줄을 꽉 채워야 지워져요.");
+            "회색 블록은 색깔 매칭으로 지울 수 없습니다.\n컬러 블록과 함께 한 줄을 채우면 지워지지만,\n회색 블록만 가득 찬 줄은 남습니다.");
     }
 
     //--- 2026-06-24 [몬스터 패턴] 은폐: N턴 동안 쌓인 블록을 안 보이게. 안경 유물로 무효.
@@ -163,7 +170,7 @@ public partial class BlockGrid
                 if (data.gridArray[x, y] != null) filled.Add(new Vector2Int(x, y));
         if (filled.Count == 0) return;   // 먹을 게 없으면 예고도 없음 (실행 시 랜덤 폴백)
 
-        _devourCenter = filled[Random.Range(0, filled.Count)];
+        _devourCenter = filled[PatternRange(0, filled.Count)];
         _hasDevourTelegraph = true;
         float r2 = radius * radius;
         for (int dx = -Mathf.CeilToInt(radius); dx <= Mathf.CeilToInt(radius); dx++)
@@ -196,7 +203,7 @@ public partial class BlockGrid
         // 중심 spots개 랜덤 선정 (셔플 후 앞에서부터)
         for (int i = candidates.Count - 1; i > 0; i--)
         {
-            int j = Random.Range(0, i + 1);
+            int j = PatternRange(0, i + 1);
             (candidates[i], candidates[j]) = (candidates[j], candidates[i]);
         }
         int n = Mathf.Min(spots, candidates.Count);
@@ -246,7 +253,7 @@ public partial class BlockGrid
                 for (int y = 0; y < data.height; y++)
                     if (data.gridArray[x, y] != null) filled.Add(new Vector2Int(x, y));
             if (filled.Count == 0) { Debug.Log("😋 삼키기 — 먹을 블록 없음"); yield break; }
-            c = filled[Random.Range(0, filled.Count)];
+            c = filled[PatternRange(0, filled.Count)];
         }
         ClearTelegraph();
 
@@ -347,7 +354,7 @@ public partial class BlockGrid
         Vector3 firstPos = Vector3.zero;
         for (int i = 0; i < n; i++)
         {
-            int pick = Random.Range(0, cands.Count);
+            int pick = PatternRange(0, cands.Count);
             if (i == 0) firstPos = cands[pick].transform.position;
             cands[pick].Freeze(turns);
             cands.RemoveAt(pick);
@@ -377,7 +384,7 @@ public partial class BlockGrid
     public void ApplyTimeBomb(int turns)
     {
         // 랜덤 순서로 열을 훑어 첫 번째로 자리가 있는 열에 설치 (전부 꽉 찼으면 스킵)
-        var cols = Enumerable.Range(0, data.width).OrderBy(_ => Random.value).ToList();
+        var cols = Enumerable.Range(0, data.width).OrderBy(_ => PatternValue).ToList();
         foreach (int x in cols)
         {
             int y = 0;
@@ -458,7 +465,7 @@ public partial class BlockGrid
 
     public void ApplyPivot(int turns)
     {
-        if (_pivotTurns > 0) return;   // 이미 피벗 중이면 무시
+        if (_pivotTurns > 0 || _pivotAnimating || turns <= 0) return;
         _pivotTurns = turns;
         AudioManager.Play(GameSound.Pivot);
         StartCoroutine(PivotRoutine(ccw: true));    // 반시계 — 판이 플레이어 쪽으로 쓰러지는 느낌
@@ -516,14 +523,20 @@ public partial class BlockGrid
         // Transform bgParent = bgT != null ? bgT.parent : null;
         // if (bgT != null) bgT.SetParent(root.transform);
         var bgComp = FindFirstObjectByType<Background>();
+        if (bgComp != null) bgComp.BeginFramePivot(root.transform);
 
         float eAng = ccw ? 90f : -90f;
 
         // 카메라: 현재 → 회전 후 그리드 중심(width/height 스왑)으로 부드럽게 보간
         Camera cam = Camera.main;
-        Vector3 camStart = cam != null ? cam.transform.position : Vector3.zero;
+        var cameraShake = cam != null ? cam.GetComponent<CameraShake>() : null;
+        Vector3 camStart = cameraShake != null ? cameraShake.Position
+            : cam != null ? cam.transform.position : Vector3.zero;
         float camZ = camStart.z;
         Vector3 camEnd = new Vector3((data.height - 1) / 2f, (data.width - 1) / 2f, camZ);
+        float cameraSizeStart = cam != null ? cam.orthographicSize : 0f;
+        float cameraSizeEnd = cam != null && bgComp != null
+            ? bgComp.CameraSizeForBoard(data.height, data.width, cam) : cameraSizeStart;
 
         // ① 예고: 삐걱 흔들림 (넘어질 때만 — 원복은 예고 없이 부드럽게 일어남)
         var fx = FxTuning.I;
@@ -548,7 +561,10 @@ public partial class BlockGrid
             float lin = Mathf.Clamp01(t);
             float e = Mathf.Clamp01((ccw ? fx.pivotFallCurve : fx.pivotRiseCurve).Evaluate(lin));
             root.transform.rotation = Quaternion.Euler(0, 0, Mathf.Lerp(0f, eAng, e));
-            if (cam != null) cam.transform.position = Vector3.Lerp(camStart, camEnd, Mathf.SmoothStep(0f, 1f, lin));
+            Vector3 cameraPosition = Vector3.Lerp(camStart, camEnd, Mathf.SmoothStep(0f, 1f, lin));
+            if (cameraShake != null) cameraShake.SetPosition(cameraPosition);
+            else if (cam != null) cam.transform.position = cameraPosition;
+            if (cam != null) cam.orthographicSize = Mathf.Lerp(cameraSizeStart, cameraSizeEnd, Mathf.SmoothStep(0f, 1f, lin));
             yield return null;
         }
 
@@ -566,6 +582,7 @@ public partial class BlockGrid
 
         //--- 2026-07-09 배경 복원 불필요(회전 안 시킴)
         // if (bgT != null) { bgT.SetParent(bgParent); bgT.rotation = Quaternion.identity; }
+        if (bgComp != null) bgComp.EndFramePivot();
         Destroy(root);
 
         //--- 2026-06-25 회전 배치 유지 (중력 적용 안 함)

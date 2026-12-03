@@ -142,13 +142,13 @@ public partial class BlockGrid
                 //--- 2026-07-09 컨텍스트 튜토리얼: 첫 색매칭/첫 줄클리어 "터지는 순간" 일시정지 + 해당 위치 스포트라이트
                 if (matchBlocks.Count > 0 && !ContextTutorial.WasShown("match"))
                     ContextTutorial.Show("match", Centroid(matchBlocks), 2.2f, "색깔 매칭!",
-                        $"같은 색깔 블록을 {playerStats.matchThreshold}개 이상 붙이면 터집니다.\n터진 뒤엔 모든 블록이 빈칸 없이 아래로 떨어져요.");
+                        $"같은 색 블록 {playerStats.matchThreshold}개 이상을 붙이면 터집니다.\n남은 모든 블록은 빈칸 없이 아래로 내려옵니다.\n회색 블록만 가득 찬 줄은 사라지지 않습니다.");
                 if (ctx.lineClearCount > 0 && !ContextTutorial.WasShown("lineclear"))
                 {
                     int clearY = 0;
                     for (int y = 0; y < data.height; y++) if (IsLineClearable(y)) { clearY = y; break; }
                     ContextTutorial.Show("lineclear", new Vector3((data.width - 1) / 2f, clearY, 0f), 3.2f, "줄 클리어!",
-                        "가로 한 줄을 꽉 채우면 줄 전체가 지워집니다.\n회색 블록도 이 방법으로 같이 지울 수 있어요.");
+                        "컬러 블록이 섞인 가로 한 줄을 꽉 채우면\n회색 블록까지 함께 지워집니다.\n회색 블록만 가득 찬 줄은 사라지지 않습니다.");
                 }
 
                 foreach (Transform t in allToDestroy)

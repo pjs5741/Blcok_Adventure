@@ -24,8 +24,7 @@ public class TitleMenu : MonoBehaviour
         var canvas = canvasGO.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         var scaler = canvasGO.GetComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920, 1080);
+        UIScale.Configure(scaler);
 
         var bg = UIBuilder.NewUI("BG", canvasGO.transform, typeof(RectTransform), typeof(Image));
         UIBuilder.Stretch((RectTransform)bg.transform);

@@ -5,8 +5,7 @@ using UnityEngine;
 // transform.position = _basePos + extraOffset 로만 위치 합성.
 //  - _basePos: 의도된 월드 위치. 평소 홈(authored) 고정. 피벗 때 MoveToGap으로 부드럽게 이동(회전과 동시).
 //  - extraOffset: 점프 등 추가 변위(Player가 구동, Monster는 0).
-// 위치 모델: 평소엔 홈 위치 유지하고, 보드 모서리가 minGap보다 가까워질 때만 모서리 밖으로 밀어냄.
-//  → 왼쪽 모서리는 항상 x=0이라 왼쪽(플레이어)은 안 움직이고, 가로판서 오른쪽(몬스터)만 살짝 비켜남.
+// 보드가 넓어져도 모서리와의 원래 간격을 유지하고, 복구하면 홈 위치로 돌아간다.
 public class PivotActor : MonoBehaviour
 {
     public Vector3 extraOffset;
@@ -21,11 +20,24 @@ public class PivotActor : MonoBehaviour
     private bool _isLeft;       // 보드 중심 기준 좌/우
     private float _homeX;
     private float _homeY;
+    private int _homeBoardWidth;
 
     void Start()
     {
         _basePos = transform.position;
         _init = true;
+        Capture();
+    }
+
+    public void ResetPosition(Vector3 position)
+    {
+        if (_co != null) StopCoroutine(_co);
+        _co = null;
+        extraOffset = Vector3.zero;
+        _basePos = position;
+        transform.position = position;
+        _init = true;
+        _captured = false;
         Capture();
     }
 
@@ -38,6 +50,7 @@ public class PivotActor : MonoBehaviour
         _isLeft = transform.position.x < centerX;
         _homeX = transform.position.x;
         _homeY = transform.position.y;
+        _homeBoardWidth = b.width;
         _captured = true;
     }
 
@@ -77,10 +90,12 @@ public class PivotActor : MonoBehaviour
         _co = null;
     }
 
-    Vector3 GapTarget(int boardWidth)
+    public Vector3 GapTarget(int boardWidth)
     {
+        if (!_captured) Capture();
         if (!_captured) return _basePos;
-        // 홈 유지하되, 보드 모서리가 minGap보다 가까우면 모서리 밖으로 밀어냄
+        // 중심점만 최소 간격으로 밀면 큰 보스의 검이 판과 겹친다.
+        // 오른쪽 모서리의 이동량을 홈 위치에 더해 원래 여백을 그대로 유지한다.
         float x;
         if (_isLeft)
         {
@@ -90,7 +105,7 @@ public class PivotActor : MonoBehaviour
         else
         {
             float rightEdge = boardWidth - 1;
-            x = Mathf.Max(_homeX, rightEdge + minGap);
+            x = Mathf.Max(_homeX + boardWidth - _homeBoardWidth, rightEdge + minGap);
         }
         return new Vector3(x, _homeY, _basePos.z);
     }

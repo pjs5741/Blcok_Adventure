@@ -15,9 +15,7 @@ import java.util.Random;
 // 전투는 턴마다 데미지 합산 + 인텐트 브로드캐스트. 몹 처치 시 battleEnd로 맵 복귀.
 public class Room {
 
-    private static final long TURN_TIMEOUT_MS = 15000;
     //--- 2026-07-20 폴백용 기본 풀(구 클라 호환). 정상 흐름에선 방장이 몹별 풀(intentPool)을 전송하고 그걸 씀.
-    //--- 2026-07-09 얼림/시한폭탄 추가 (판 회전은 협동 미지원 — 파트너 미니뷰 그리드 크기 고정 때문)
     //--- 2026-07-13 삼키기(Devour) 추가
     private static final String[] INTENTS = { "RowAttack", "RowAttack", "ConvertBlocks", "Blind", "Freeze", "TimeBomb", "Devour" };
     //--- 2026-07-20 솔로 Tuning.IntentCooldown(=3)과 동일: 특수 인텐트 재등장 쿨다운(픽 횟수)
@@ -39,6 +37,14 @@ public class Room {
     private int monsterHp, monsterMaxHp;
     private int monsterSeed;              // 몬스터 프로필 동기화 시드
     private int coopAttackInterval = 3;   // 공격 주기(방장이 전달)
+    private int attackCountdown;
+    private static final int SHIELD_PER_DELAY = 10;
+    private int pendingIntentSeed;
+    private String resolvedIntent = "None";
+    private boolean awaitingPattern;
+    private final boolean[] patternDone = new boolean[2];
+    private final int[] eaten = new int[2], shields = new int[2], delays = new int[2];
+    private final int[] gridWidth = {11, 11}, gridHeight = {21, 21};
     private int battleTurn;               // 현재 전투의 진행 턴
     //--- 2026-07-20 이 전투 몹의 인텐트 풀(방장 전송, 없으면 INTENTS 폴백) + 특수 인텐트 쿨다운 (솔로 PickIntent와 동일 규칙)
     private String[] battleIntents;
@@ -49,11 +55,8 @@ public class Room {
     private final boolean[] turnReady = new boolean[2];
     private final int[] dmg = new int[2];
     private final JsonNode[] grid = new JsonNode[2];
-    private long firstReadyAt;
 
-    private volatile boolean running;   // 방 스레드 생존
     private final Random rng = new Random();
-    private Thread thread;
 
     public Room(String id, WebSocketSession host, String hostId, WebSocketMessenger messenger) {
         this.id = id;
@@ -108,10 +111,6 @@ public class Room {
         mapSeed = rng.nextInt();
         for (int i = 0; i < 2; i++)
             send(i, obj("type", "gameStart", "seed", mapSeed, "playerIndex", i));
-        running = true;
-        thread = new Thread(this::loop, "coop-room-" + id);
-        thread.setDaemon(true);
-        thread.start();
     }
 
     // ---------- 맵 ----------
@@ -128,7 +127,7 @@ public class Room {
             monsterMaxHp = Math.max(1, node.path("monsterHp").asInt(600));
             monsterHp = monsterMaxHp;
             coopAttackInterval = Math.max(1, node.path("attackInterval").asInt(3));
-            //--- 2026-07-20 몹별 인텐트 풀(방장이 MonsterRegistry에서 뽑아 전송, Pivot 제외). 없으면 기본 INTENTS 폴백.
+            //--- 2026-07-20 몹별 인텐트 풀(방장이 MonsterRegistry에서 뽑아 전송, 솔로와 동일). 없으면 기본 INTENTS 폴백.
             JsonNode pool = node.path("intentPool");
             if (pool.isArray() && pool.size() > 0) {
                 battleIntents = new String[pool.size()];
@@ -137,16 +136,23 @@ public class Room {
                 battleIntents = null;
             }
             intentCooldown.clear();
-            pendingIntent = pickIntent();   //--- 2026-07-20 첫 공격 인텐트 미리 정함(전투 시작부터 예고 가능)
+            pendingIntent = pickIntent();
+            pendingIntentSeed = rng.nextInt();
+            attackCountdown = coopAttackInterval;
+            awaitingPattern = false;
+            patternDone[0] = patternDone[1] = false;   //--- 2026-07-20 첫 공격 인텐트 미리 정함(전투 시작부터 예고 가능)
             inBattle = true;
             battleTurn = 0;
-            turnReady[0] = turnReady[1] = false; dmg[0] = dmg[1] = 0; firstReadyAt = 0;
+            turnReady[0] = turnReady[1] = false;
+            dmg[0] = dmg[1] = 0;
+            grid[0] = grid[1] = null;
         }
         // 전투/비전투 모두 goNode 전송 → 클라가 노드 타입 보고 씬(전투/상점/휴식/이벤트) 라우팅. 비전투면 턴 루프 없음.
         for (int i = 0; i < 2; i++)
             send(i, obj("type", "goNode", "nodeId", currentNodeId,
                     "monsterHp", monsterHp, "monsterMaxHp", monsterMaxHp, "monsterSeed", monsterSeed,
-                    "attackCountdown", coopAttackInterval));
+                    "attackCountdown", coopAttackInterval, "initialIntent", isBattle ? pendingIntent : "None",
+                    "turnId", isBattle ? 1 : 0, "initialIntentSeed", pendingIntentSeed));
     }
 
     // 노드 완료(맵 복귀) 신호. 둘 다 완료되면 진행 가능 알림.
@@ -168,31 +174,59 @@ public class Room {
     // ---------- 전투 턴 동기화 ----------
     public synchronized void onTurnReady(WebSocketSession s, JsonNode node) {
         int i = indexOf(s);
-        if (i < 0 || !inBattle) return;
+        if (i < 0 || !inBattle || node.path("nodeId").asInt(currentNodeId) != currentNodeId) return;
+        int expectedTurn = battleTurn + 1;
+        int submittedTurn = node.path("turnId").asInt(-1);
+        if (submittedTurn != expectedTurn || awaitingPattern) {
+            send(i, obj("type", "turnRejected", "turnId", submittedTurn, "expectedTurnId", expectedTurn));
+            return;
+        }
+        if (turnReady[i]) return; // 같은 턴 중복 제출은 다음 턴 데미지로 넘어가지 않게 무시
         turnReady[i] = true;
         dmg[i] = Math.max(0, node.path("damage").asInt(0));
         grid[i] = node.get("grid");
-        if (firstReadyAt == 0) firstReadyAt = System.currentTimeMillis();
+        readGridSize(i, node);
+        shields[i] = Math.max(0, node.path("shieldStacks").asInt(0));
+        delays[i] = Math.max(0, node.path("attackDelay").asInt(0));
         if (turnReady[0] && turnReady[1]) resolve();
         else send(i, obj("type", "waitPartner"));
     }
 
-    public synchronized void onGrid(WebSocketSession s, JsonNode node) {
-        int i = indexOf(s);
-        if (i < 0 || !inBattle) return;
-        Map<String, Object> msg = obj("type", "grid");
-        msg.put("partnerGrid", node.get("grid"));
-        send(1 - i, msg);
+    private void readGridSize(int i, JsonNode node) {
+        gridWidth[i] = node.path("gridWidth").asInt(11);
+        gridHeight[i] = node.path("gridHeight").asInt(21);
     }
 
-    private void loop() {
-        while (running) {
-            try { Thread.sleep(200); } catch (InterruptedException e) { break; }
-            synchronized (this) {
-                if (inBattle && firstReadyAt > 0 && !(turnReady[0] && turnReady[1])
-                        && System.currentTimeMillis() - firstReadyAt > TURN_TIMEOUT_MS) resolve();
-            }
-        }
+    private boolean validGrid(JsonNode node) {
+        int w = node.path("gridWidth").asInt(11), h = node.path("gridHeight").asInt(21);
+        return w > 0 && h > 0 && w <= 64 && h <= 64
+                && node.path("grid").isArray() && node.path("grid").size() == w * h;
+    }
+
+    public synchronized void onGrid(WebSocketSession s, JsonNode node) {
+        int i = indexOf(s);
+        if (i < 0 || !inBattle || node.path("nodeId").asInt(currentNodeId) != currentNodeId || !validGrid(node)) return;
+        readGridSize(i, node);
+        send(1 - i, obj("type", "grid", "nodeId", currentNodeId, "partnerGrid", node.get("grid"),
+                "partnerGridWidth", gridWidth[i], "partnerGridHeight", gridHeight[i]));
+    }
+
+    // 양쪽의 실제 패턴 연출/판 변경이 끝나야 공유 성장과 다음 턴을 확정한다.
+    public synchronized void onPatternDone(WebSocketSession s, JsonNode node) {
+        int i = indexOf(s);
+        if (i < 0 || !inBattle || !awaitingPattern || patternDone[i]
+                || node.path("nodeId").asInt(-1) != currentNodeId
+                || node.path("turnId").asInt(-1) != battleTurn || !validGrid(node)) return;
+        patternDone[i] = true;
+        eaten[i] = "Devour".equals(resolvedIntent) ? Math.max(0, Math.min(4096, node.path("devouredBlocks").asInt(0))) : 0;
+        grid[i] = node.get("grid");
+        readGridSize(i, node);
+        if (!patternDone[0] || !patternDone[1]) return;
+        awaitingPattern = false;
+        for (int player = 0; player < 2; player++)
+            send(player, obj("type", "patternComplete", "nodeId", currentNodeId, "turnId", battleTurn,
+                    "devouredBlocks", eaten[0] + eaten[1], "partnerGrid", grid[1-player],
+                    "partnerGridWidth", gridWidth[1-player], "partnerGridHeight", gridHeight[1-player]));
     }
 
     //--- 2026-07-20 솔로 Monster.PickIntent와 동일 규칙: 몹별 풀에서 쿨다운 안 걸린 후보 중 랜덤(중복=RowAttack 가중치).
@@ -210,54 +244,68 @@ public class Room {
     }
 
     private void resolve() {
-        long total = (turnReady[0] ? (long) dmg[0] : 0L) + (turnReady[1] ? (long) dmg[1] : 0L);
+        long total = (long) dmg[0] + dmg[1];
         monsterHp = (int) Math.max(0L, (long) monsterHp - total);
         boolean dead = monsterHp <= 0;
 
-        //--- 2026-07-03 공격 주기: attackInterval마다만 인텐트 발동(그 외 턴은 발동 None).
-        //--- 2026-07-20 발동 인텐트는 지난 사이클에 미리 정해둔 pendingIntent(예고했던 것). 발동 후 다음 것을 새로 뽑아 예고.
-        //    nextIntent를 매 resolve에 실어 보내 클라가 카운트다운 동안 예고(텔레그래프)하게 함 → 솔로와 동일.
         battleTurn++;
         String fireIntent = "None";
-        if (battleTurn % coopAttackInterval == 0)
-        {
-            fireIntent = pendingIntent;       // 이번 턴 발동 = 예고했던 인텐트
-            pendingIntent = pickIntent();     // 다음 공격 인텐트 미리 정함(예고용)
+        int fireSeed = pendingIntentSeed;
+        int[] shieldSpent = new int[2];
+        attackCountdown = (int) Math.min(Integer.MAX_VALUE, (long) attackCountdown + delays[0] + delays[1] - 1);
+        if (!dead && attackCountdown <= 0) {
+            int defender = shields[0] >= SHIELD_PER_DELAY ? 0 : shields[1] >= SHIELD_PER_DELAY ? 1 : -1;
+            if (defender >= 0) {
+                shieldSpent[defender] = SHIELD_PER_DELAY;
+                attackCountdown = 1;
+            } else {
+                fireIntent = pendingIntent;
+                pendingIntent = pickIntent();
+                pendingIntentSeed = rng.nextInt();
+                attackCountdown = coopAttackInterval;
+            }
         }
-        int attackCountdown = coopAttackInterval - (battleTurn % coopAttackInterval);   // 다음 공격까지 남은 턴
+        resolvedIntent = fireIntent;
+        awaitingPattern = !dead;
+        patternDone[0] = patternDone[1] = false;
+        eaten[0] = eaten[1] = 0;
         for (int i = 0; i < 2; i++) {
-            int partnerDmg = turnReady[1 - i] ? dmg[1 - i] : 0;   // 상대가 이번 턴 준 데미지(버디 공격 연출용)
             Map<String, Object> msg = obj("type", "resolve", "monsterHp", monsterHp,
                     "monsterMaxHp", monsterMaxHp, "monsterDead", dead, "intent", fireIntent,
                     "nextIntent", pendingIntent,   //--- 2026-07-20 다음 공격 예고(클라 텔레그래프)
-                    "partnerDamage", partnerDmg, "attackCountdown", attackCountdown);
+                    "ownDamage", dmg[i], "partnerDamage", dmg[1 - i], "attackCountdown", attackCountdown,
+                    "turnId", battleTurn, "battleEnd", dead, "nodeId", currentNodeId,
+                    "intentSeed", fireSeed, "nextIntentSeed", pendingIntentSeed, "shieldSpent", shieldSpent[i],
+                    "partnerGridWidth", gridWidth[1-i], "partnerGridHeight", gridHeight[1-i]);
             msg.put("partnerGrid", grid[1 - i]);
             send(i, msg);
         }
         turnReady[0] = turnReady[1] = false;
         dmg[0] = dmg[1] = 0;
-        firstReadyAt = 0;
         if (dead) {
             inBattle = false;
-            Map<String, Object> end = obj("type", "battleEnd", "nodeId", currentNodeId);
-            send(0, end); send(1, end);   // 클라가 맵 복귀(보스면 종료는 클라가 판단)
         }
     }
 
     public synchronized void close(WebSocketSession leaving) {
         if (indexOf(leaving) < 0) return;
-        running = false;
-        if (thread != null) thread.interrupt();
-        Map<String, Object> msg = obj("type", "partnerLeft");
+        close(leaving, obj("type", "partnerLeft"));
+    }
+
+    private void close(WebSocketSession leaving, Map<String, Object> message) {
         for (int i = 0; i < players.length; i++) {
-            if (players[i] != leaving) send(i, msg);
+            if (players[i] != leaving) send(i, message);
             players[i] = null;
             shortIds[i] = null;
             roomReady[i] = false;
             nodeReady[i] = false;
             turnReady[i] = false;
+            dmg[i] = 0;
+            grid[i] = null;
         }
         inBattle = false;
+        awaitingPattern = false;
+        started = false;
     }
 
     // ---------- 유틸 ----------

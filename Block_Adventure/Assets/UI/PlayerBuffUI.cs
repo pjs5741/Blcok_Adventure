@@ -9,14 +9,16 @@ public class PlayerBuffUI : MonoBehaviour
     private GameObject _shieldBadge, _attackBadge;
     private Text _shieldCount, _attackCount;
 
-    const float BaseX = 60f, BaseY = 60f;   // 좌하단 시작점
+    static readonly Vector2 Origin = new Vector2(0.03125f, 0.05556f);
+    static readonly Vector2 BadgeSize = new Vector2(0.025f, 0.04444f);
+    const float BadgeSpacing = 0.028125f;
 
     void Start() => EnsureBuilt();
 
     void EnsureBuilt()
     {
         if (_canvas != null) return;
-        _canvas = FindFirstObjectByType<Canvas>();
+        _canvas = UIScale.FindSceneCanvas();
         if (_canvas == null) return;
 
         _shieldBadge = MakeBadge("Buff_Shield", new Color(0.2f, 0.5f, 0.85f), out _shieldCount,
@@ -30,9 +32,7 @@ public class PlayerBuffUI : MonoBehaviour
     {
         var go = UIBuilder.NewUI(name, _canvas.transform, typeof(RectTransform), typeof(Image), typeof(TooltipTarget));
         var rt = (RectTransform)go.transform;
-        rt.anchorMin = rt.anchorMax = Vector2.zero;      // 좌하단 기준
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.sizeDelta = new Vector2(Tuning.BadgeSize, Tuning.BadgeSize);
+        UIBuilder.SetRect(rt, Origin, BadgeSize, Vector2.one * 0.5f);
         go.GetComponent<Image>().color = c;
 
         var tip = go.GetComponent<TooltipTarget>();
@@ -48,10 +48,8 @@ public class PlayerBuffUI : MonoBehaviour
         count.horizontalOverflow = HorizontalWrapMode.Overflow;
         count.verticalOverflow = VerticalWrapMode.Overflow;
         var crt = count.rectTransform;
-        crt.anchorMin = crt.anchorMax = new Vector2(1f, 0f);   // 우하단
-        crt.pivot = new Vector2(1f, 0f);
-        crt.anchoredPosition = new Vector2(6, -4);
-        crt.sizeDelta = new Vector2(40, 26);
+        UIBuilder.SetRect(crt, new Vector2(1.125f, -0.0833f),
+            new Vector2(0.8333f, 0.5417f), Vector2.right);
         return go;
     }
 
@@ -73,7 +71,8 @@ public class PlayerBuffUI : MonoBehaviour
     {
         badge.SetActive(active);
         if (!active) return;
-        ((RectTransform)badge.transform).anchoredPosition = new Vector2(BaseX + slot * Tuning.BadgeSpacing, BaseY);
+        UIBuilder.SetRect((RectTransform)badge.transform, Origin + Vector2.right * (slot * BadgeSpacing),
+            BadgeSize, Vector2.one * 0.5f);
         count.text = text;
         slot++;
     }

@@ -2,7 +2,9 @@ package com.example.coop;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.stereotype.Component;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.CloseStatus;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -10,10 +12,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.time.Duration;
+import java.io.IOException;
 
 //--- 2026-07-03 로비 매니저. 연결=로비 등록. 방 목록/생성/참가/퇴장 + 로비 채팅. 방/전투는 Room이 담당.
 @Component
 public class RoomManager {
+
+    private static final long HEARTBEAT_TIMEOUT_MS = Duration.ofMinutes(5).toMillis();
 
     private final WebSocketMessenger messenger;
     private final AtomicInteger counter = new AtomicInteger(1);
@@ -23,6 +29,7 @@ public class RoomManager {
     private final Map<String, String> shortIds = new ConcurrentHashMap<>();            // sessionId -> 표시용 짧은 ID
     private final Map<String, Room> rooms = new ConcurrentHashMap<>();                 // roomId -> Room
     private final Map<String, Room> roomBySession = new ConcurrentHashMap<>();          // sessionId -> Room
+    private final Map<String, Long> lastSeen = new ConcurrentHashMap<>();
 
     public RoomManager(WebSocketMessenger messenger) {
         this.messenger = messenger;
@@ -31,6 +38,7 @@ public class RoomManager {
     // 연결 수립(afterConnectionEstablished) 시 로비 등록 — 클라의 전송 타이밍과 무관
     public void register(WebSocketSession s) {
         sessions.put(s.getId(), s);
+        lastSeen.put(s.getId(), System.currentTimeMillis());
         String sid = "P" + counter.getAndIncrement();
         shortIds.put(s.getId(), sid);
         send(s, obj("type", "hello", "id", sid));
@@ -40,14 +48,29 @@ public class RoomManager {
     public void unregister(WebSocketSession s) {
         synchronized (lock) {
             sessions.remove(s.getId());
+            lastSeen.remove(s.getId());
+            shortIds.remove(s.getId());
             closeRoomFor(s);
         }
         broadcastLobby();
     }
 
     public void handle(WebSocketSession s, JsonNode node) {
+        handle(s, node, System.currentTimeMillis());
+    }
+
+    void handle(WebSocketSession s, JsonNode node, long now) {
+        synchronized (lock) {
+            if (!sessions.containsKey(s.getId())) return;
+            lastSeen.put(s.getId(), now);
+            dispatch(s, node);
+        }
+    }
+
+    private void dispatch(WebSocketSession s, JsonNode node) {
         String type = node.path("type").asText("");
         switch (type) {
+            case "ping"       -> send(s, obj("type", "pong"));
             case "createRoom" -> createRoom(s);
             case "joinRoom"   -> joinRoom(s, node.path("roomId").asText(""));
             case "leaveRoom"  -> leaveRoom(s);
@@ -60,6 +83,7 @@ public class RoomManager {
             case "mapEmote"   -> withRoom(s, r -> r.onMapEmote(s, node));    // 참여자 의견
             case "nodeDone"   -> withRoom(s, r -> r.onNodeDone(s));          // 노드 완료(맵 복귀)
             case "turnReady"  -> withRoom(s, r -> r.onTurnReady(s, node));
+            case "patternDone" -> withRoom(s, r -> r.onPatternDone(s, node));
             case "grid"       -> withRoom(s, r -> r.onGrid(s, node));
             default -> { /* 무시 */ }
         }
@@ -97,19 +121,45 @@ public class RoomManager {
     }
 
     private void withRoom(WebSocketSession s, java.util.function.Consumer<Room> action) {
-        Room r = roomBySession.get(s.getId());
-        if (r != null) action.accept(r);
+        synchronized (lock) {
+            Room room = roomBySession.get(s.getId());
+            if (room == null) return;
+            action.accept(room);
+        }
     }
 
     private void closeRoomFor(WebSocketSession leaving) {
         Room room = roomBySession.get(leaving.getId());
         if (room == null) return;
 
-        for (WebSocketSession member : room.members()) {
-            roomBySession.remove(member.getId(), room);
-        }
-        rooms.remove(room.getId(), room);
+        removeRoom(room);
         room.close(leaving);
+    }
+
+    @Scheduled(fixedDelay = 1000)
+    public void expireInactiveSessions() {
+        expireInactiveSessions(System.currentTimeMillis());
+    }
+
+    void expireInactiveSessions(long now) {
+        synchronized (lock) {
+            for (WebSocketSession session : new ArrayList<>(sessions.values())) {
+                Long seen = lastSeen.get(session.getId());
+                if (seen == null || now - seen < HEARTBEAT_TIMEOUT_MS) continue;
+                send(session, obj("type", "sessionEnded", "reason", "heartbeatTimeout"));
+                unregister(session);
+                try {
+                    session.close(CloseStatus.GOING_AWAY);
+                } catch (IOException ignored) {
+                    // 방과 세션은 이미 제거했다. 소켓이 먼저 닫혔어도 정리는 완료된다.
+                }
+            }
+        }
+    }
+
+    private void removeRoom(Room room) {
+        for (WebSocketSession member : room.members()) roomBySession.remove(member.getId(), room);
+        rooms.remove(room.getId(), room);
     }
 
     // ---------- 로비 채팅 ----------

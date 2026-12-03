@@ -6,9 +6,7 @@ public class CoopPartnerView : MonoBehaviour
 {
     public static CoopPartnerView Instance;
 
-    const int W = 11, H = 21;      // 기본 그리드 크기(협동은 피벗 인텐트 제외라 고정)
-    const float Cell = 8f;         // 셀 픽셀
-
+    RectTransform _panel;
     private RectTransform _host;
     private readonly System.Collections.Generic.List<GameObject> _cells = new System.Collections.Generic.List<GameObject>();
 
@@ -21,10 +19,9 @@ public class CoopPartnerView : MonoBehaviour
         // 우상단 라벨 + 격자 배경
         var panel = UIBuilder.NewUI("CoopPartnerPanel", canvas, typeof(RectTransform), typeof(Image));
         var prt = (RectTransform)panel.transform;
-        prt.anchorMin = prt.anchorMax = new Vector2(1f, 1f);
-        prt.pivot = new Vector2(1f, 1f);
-        prt.sizeDelta = new Vector2(W * Cell + 16, H * Cell + 44);
-        prt.anchoredPosition = new Vector2(-16, -16);
+        _panel = prt;
+        UIBuilder.SetRect(prt, new Vector2(0.992f, 0.915f),
+            new Vector2(0.055f, 0.196f), Vector2.one);
         panel.GetComponent<Image>().color = new Color(0.06f, 0.07f, 0.1f, 0.85f);
 
         var label = UIBuilder.Text(panel.transform, "Label", "상대", 20, new Color(0.9f, 0.9f, 0.95f), TextAnchor.UpperCenter);
@@ -33,30 +30,28 @@ public class CoopPartnerView : MonoBehaviour
 
         var gridGO = UIBuilder.NewUI("Grid", panel.transform, typeof(RectTransform));
         _host = (RectTransform)gridGO.transform;
-        _host.anchorMin = _host.anchorMax = new Vector2(0f, 0f);   // 좌하단 기준으로 셀 배치
-        _host.pivot = new Vector2(0f, 0f);
-        _host.anchoredPosition = new Vector2(8, 8);
-        _host.sizeDelta = new Vector2(W * Cell, H * Cell);
+        UIBuilder.SetAnchors(_host, new Vector2(0.077f, 0.038f), new Vector2(0.923f, 0.83f));
     }
 
-    public void Render(int[] flat)
+    public void Render(int[] flat, int width = 11, int height = 21)
     {
-        if (_host == null || flat == null) return;
-        foreach (var g in _cells) if (g != null) Destroy(g);
+        if (_host == null || flat == null || width <= 0 || height <= 0
+            || width > 64 || height > 64 || flat.Length != width * height) return;
+        UIBuilder.SetRect(_panel, new Vector2(0.992f, 0.915f),
+            new Vector2(0.055f * width / 11f, 0.032f + 0.164f * height / 21f), Vector2.one);
+        foreach (var g in _cells) if (g != null) { g.SetActive(false); Destroy(g); }
         _cells.Clear();
 
         for (int i = 0; i < flat.Length; i++)
         {
             int colorID = flat[i];
             if (colorID == 0) continue;
-            int x = i % W, y = i / W;
+            int x = i % width, y = i / width;
             var img = UIBuilder.Image(_host, "c", BlockColors.Get(colorID));
             img.raycastTarget = false;
             var rt = img.rectTransform;
-            rt.anchorMin = rt.anchorMax = new Vector2(0f, 0f);
-            rt.pivot = new Vector2(0f, 0f);
-            rt.sizeDelta = new Vector2(Cell - 1, Cell - 1);
-            rt.anchoredPosition = new Vector2(x * Cell, y * Cell);
+            UIBuilder.SetAnchors(rt, new Vector2((x + 0.06f) / width, (y + 0.06f) / height),
+                new Vector2((x + 0.94f) / width, (y + 0.94f) / height));
             _cells.Add(img.gameObject);
         }
     }

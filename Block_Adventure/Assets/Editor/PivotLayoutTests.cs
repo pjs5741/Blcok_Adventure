@@ -1,0 +1,255 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using NUnit.Framework;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace BlockAdventure.Tests
+{
+    public partial class PivotLayoutTests
+    {
+        BlockGrid _grid;
+        Camera _camera;
+        Player _player;
+        Monster _monster;
+        int _shakeSetting;
+
+        [UnitySetUp]
+        public IEnumerator EnterBattle()
+        {
+            EditorSceneManager.playModeStartScene = null;
+            EditorSceneManager.OpenScene("Assets/Scenes/GameScene.unity");
+            // 실제 씬 배치를 사용하되, 자동 턴 진행과 보상 진입만 중단한다.
+            GameObject.Find("Managers").SetActive(false);
+            GameObject.Find("RewardCanvas").SetActive(false);
+            yield return new EnterPlayMode();
+            _shakeSetting = PlayerPrefs.GetInt(GameSettingsUI.ShakeKey, 1);
+            PlayerPrefs.SetInt(GameSettingsUI.ShakeKey, 1);
+            Time.timeScale = 1f;
+            _grid = Object.FindFirstObjectByType<BlockGrid>();
+            _camera = Camera.main;
+            _player = Object.FindFirstObjectByType<Player>();
+            _monster = Object.FindFirstObjectByType<Monster>();
+            var manager = Object.FindFirstObjectByType<GameManager>(FindObjectsInactive.Include);
+            GameManager.Instance = manager;
+            manager.blockGrid = _grid;
+            _grid.spawner = null;
+            _monster.SetProfile(MonsterRegistry.GetForNode(NodeType.Boss, 1));
+            _monster.Init();
+            Object.FindFirstObjectByType<Background>().ResizeAndReposition();
+            // 회전 튜토리얼이 시간을 멈추지 않도록 이미 본 상태로 둔다.
+            var shown = (HashSet<string>)typeof(ContextTutorial)
+                .GetField("_shownThisRun", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+            shown.Add("pivot");
+            PopulateBoard();
+            SceneBackdrop.CreateBattle();
+            yield return null;
+        }
+
+        [UnityTearDown]
+        public IEnumerator LeaveBattle()
+        {
+            PlayerPrefs.SetInt(GameSettingsUI.ShakeKey, _shakeSetting);
+            Time.timeScale = 1f;
+            yield return new ExitPlayMode();
+        }
+
+        [UnityTest]
+        public IEnumerator RepeatedPivotRestoresCameraActorsAndEveryCell()
+        {
+            Vector3 cameraHome = _camera.transform.position;
+            Vector3 playerHome = _player.transform.position;
+            Vector3 monsterHome = _monster.transform.position;
+            float bossGap = monsterHome.x - (_grid.data.width - 1);
+            float cameraSize = _camera.orthographicSize;
+            Transform[,] original = (Transform[,])_grid.data.gridArray.Clone();
+            AssertBoardFrame();
+            Capture("before");
+
+            for (int cycle = 0; cycle < 2; cycle++)
+            {
+                _grid.ApplyPivot(1);
+                yield return WaitForPivot();
+                yield return new WaitForSecondsRealtime(FxTuning.I.pivotLandShakeDuration + 0.1f);
+                Assert.That(_grid.data.width, Is.EqualTo(21));
+                Assert.That(_grid.data.height, Is.EqualTo(11));
+                AssertPosition(_camera.transform.position, new Vector3(10, 5, cameraHome.z), "rotated camera");
+                Assert.That(_monster.transform.position.x, Is.GreaterThanOrEqualTo(26f));
+                Assert.That(_monster.transform.position.x - (_grid.data.width - 1),
+                    Is.EqualTo(bossGap).Within(0.002f), "boss must keep its original distance from the board edge");
+                AssertBossVisible();
+                AssertCellsMatchData();
+                AssertBoardFrame();
+                Capture("rotated-" + cycle);
+
+                typeof(BlockGrid).GetMethod("TickPivot", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(_grid, null);
+                yield return WaitForPivot();
+                // 복구 직후뿐 아니라 다음 프레임에 흔들림 코드가 위치를 덮어쓰는지도 확인한다.
+                for (int frame = 0; frame < 12; frame++)
+                {
+                    yield return null;
+                    AssertPosition(_camera.transform.position, cameraHome, "restored camera");
+                    AssertPosition(_player.transform.position, playerHome, "restored player");
+                    AssertPosition(_monster.transform.position, monsterHome, "restored boss");
+                }
+                Assert.That(_grid.data.width, Is.EqualTo(11));
+                Assert.That(_grid.data.height, Is.EqualTo(21));
+                Assert.That(_camera.orthographicSize, Is.EqualTo(cameraSize).Within(0.002f), "restored camera zoom");
+                for (int x = 0; x < 11; x++)
+                    for (int y = 0; y < 21; y++) Assert.That(_grid.data.gridArray[x, y], Is.SameAs(original[x, y]));
+                AssertCellsMatchData();
+                AssertBoardFrame();
+                Capture("restored-" + cycle);
+            }
+            if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("BLOCK_BOARD_PREVIEW")))
+                yield return CaptureFirstMatchHelp();
+        }
+
+        void AssertBoardFrame()
+        {
+            var background = Object.FindFirstObjectByType<Background>();
+            var frame = background.transform.Find("BoardFrame");
+            Assert.That(frame, Is.Not.Null, "frame must survive pivot-root destruction");
+            var edges = frame.GetComponentsInChildren<SpriteRenderer>();
+            Assert.That(edges.Length, Is.EqualTo(8));
+            var bounds = edges[0].bounds;
+            foreach (var edge in edges) bounds.Encapsulate(edge.bounds);
+            Assert.That(bounds.min.x, Is.EqualTo(-0.76f).Within(0.002f));
+            Assert.That(bounds.min.y, Is.EqualTo(-0.76f).Within(0.002f));
+            Assert.That(bounds.max.x, Is.EqualTo(_grid.data.width - 0.24f).Within(0.002f));
+            Assert.That(bounds.max.y, Is.EqualTo(_grid.data.height - 0.24f).Within(0.002f));
+        }
+
+        // 로컬 화면 확인용: 문구를 복제하지 않고 실제 첫 색 매칭 이벤트를 발생시킨다.
+        IEnumerator CaptureFirstMatchHelp()
+        {
+            foreach (var cell in _grid.data.gridArray) if (cell != null) Object.Destroy(cell.gameObject);
+            _grid.data.gridArray = new Transform[11, 21];
+            ContextTutorial.ResetForNewRun();
+            CoopSession.Active = false;
+            var sprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 1, 1), Vector2.one * 0.5f, 1f);
+            for (int x = 0; x < 5; x++)
+                for (int y = 0; y < 3; y++)
+                {
+                    var cell = new GameObject("MatchPreview", typeof(SpriteRenderer), typeof(BlockColor));
+                    cell.transform.SetParent(_grid.transform, false);
+                    cell.transform.position = new Vector3(x, y, 0);
+                    cell.transform.localScale = Vector3.one * 0.95f;
+                    cell.GetComponent<SpriteRenderer>().sprite = sprite;
+                    cell.GetComponent<BlockColor>().SetColorInfo(1, Color.white);
+                    _grid.data.gridArray[x, y] = cell.transform;
+                }
+            _player.stats.matchThreshold = 15;
+            _grid.StartCoroutine(_grid.ProcessTurn());
+            float deadline = Time.realtimeSinceStartup + 3f;
+            while (!ContextTutorial.IsPaused && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.That(ContextTutorial.IsPaused, Is.True, "actual first match must show its help");
+            var canvas = GameObject.Find("CtxTutoCanvas").GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = _camera;
+            canvas.planeDistance = 1f;
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+            var body = canvas.transform.Find("Overlay/Panel/Body").GetComponent<UnityEngine.UI.Text>();
+            Assert.That(body.preferredHeight, Is.LessThanOrEqualTo(body.rectTransform.rect.height), "help must fit without clipping");
+            Capture("first-match-help");
+            _grid.StopAllCoroutines();
+            Object.Destroy(canvas.transform.parent.gameObject);
+            Object.Destroy(sprite);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator OverlappingShakesCannotChangeTheCameraDestination()
+        {
+            var shake = _camera.GetComponent<CameraShake>();
+            Vector3 destination = new Vector3(10, 5, -10);
+            shake.TriggerShake(0.15f, 0.5f);
+            yield return null;
+            shake.SetPosition(destination);
+            shake.TriggerShake(0.15f, 0.5f);
+            yield return new WaitForSecondsRealtime(0.25f);
+            AssertPosition(_camera.transform.position, destination, "shake destination");
+            yield return null;
+            AssertPosition(_camera.transform.position, destination, "idle camera");
+        }
+
+        IEnumerator WaitForPivot()
+        {
+            float deadline = Time.realtimeSinceStartup + 5f;
+            while (_grid.IsBusy && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.That(_grid.IsBusy, Is.False, "pivot must finish");
+        }
+
+        void PopulateBoard()
+        {
+            var sprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 1, 1), Vector2.one * 0.5f, 1f);
+            for (int x = 0; x < 11; x++)
+                for (int y = 0; y <= x % 5; y++)
+                {
+                    var cell = new GameObject($"Cell_{x}_{y}", typeof(SpriteRenderer));
+                    cell.transform.SetParent(_grid.transform, false);
+                    cell.transform.position = new Vector3(x, y, 0);
+                    cell.transform.localScale = Vector3.one * 0.95f;
+                    cell.GetComponent<SpriteRenderer>().sprite = sprite;
+                    cell.GetComponent<SpriteRenderer>().color = BlockColors.Get((x + y) % 5 + 1);
+                    _grid.data.gridArray[x, y] = cell.transform;
+                }
+        }
+
+        void AssertCellsMatchData()
+        {
+            for (int x = 0; x < _grid.data.width; x++)
+                for (int y = 0; y < _grid.data.height; y++)
+                    if (_grid.data.gridArray[x, y] != null)
+                        AssertPosition(_grid.data.gridArray[x, y].position, new Vector3(x, y, 0), "cell");
+        }
+
+        static void AssertPosition(Vector3 actual, Vector3 expected, string label) =>
+            Assert.That(Vector3.Distance(actual, expected), Is.LessThan(0.002f), label);
+
+        void AssertBossVisible()
+        {
+            Bounds bounds = _monster.GetComponent<SpriteRenderer>().bounds;
+            Vector3 min = _camera.WorldToViewportPoint(bounds.min);
+            Vector3 max = _camera.WorldToViewportPoint(bounds.max);
+            Assert.That(min.x, Is.GreaterThanOrEqualTo(0f), "boss left edge");
+            Assert.That(max.x, Is.LessThanOrEqualTo(1f), "boss right edge");
+            Assert.That(min.y, Is.GreaterThanOrEqualTo(0f), "boss bottom edge");
+            Assert.That(max.y, Is.LessThanOrEqualTo(1f), "boss top edge");
+        }
+
+        void Capture(string name)
+        {
+            // 그래픽 장치가 없는 CI에서는 좌표 검증만 실행한다.
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            string folder = Path.Combine(Application.temporaryCachePath, "PivotLayout");
+            Directory.CreateDirectory(folder);
+            var target = new RenderTexture(1920, 1080, 24);
+            var previousTarget = _camera.targetTexture;
+            var previousActive = RenderTexture.active;
+            var image = new Texture2D(1920, 1080, TextureFormat.RGB24, false);
+            try
+            {
+                _camera.targetTexture = target;
+                _camera.Render();
+                RenderTexture.active = target;
+                image.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0);
+                image.Apply();
+                File.WriteAllBytes(Path.Combine(folder, name + ".png"), image.EncodeToPNG());
+                Debug.Log("Pivot capture: " + Path.Combine(folder, name + ".png"));
+            }
+            finally
+            {
+                _camera.targetTexture = previousTarget;
+                RenderTexture.active = previousActive;
+                Object.Destroy(image);
+                target.Release();
+                Object.Destroy(target);
+            }
+        }
+    }
+}

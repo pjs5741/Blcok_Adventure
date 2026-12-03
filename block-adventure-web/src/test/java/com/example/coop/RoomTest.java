@@ -2,101 +2,113 @@ package com.example.coop;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.socket.TextMessage;
-import org.springframework.web.socket.WebSocketSession;
 
-import java.util.ArrayList;
+import java.io.IOException;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 class RoomTest {
-
     private final ObjectMapper mapper = new ObjectMapper();
+    private TestPlayer host;
+    private TestPlayer guest;
+    private Room room;
 
-    @Test
-    void negativeDamageCannotHealMonster() throws Exception {
-        SessionProbe host = session("host");
-        SessionProbe guest = session("guest");
-        Room room = new Room("P1", host.session, "P1", new WebSocketMessenger(mapper));
-        room.addGuest(guest.session, "P2");
-
-        room.setReady(host.session, true);
-        room.setReady(guest.session, true);
-        room.startByHost(host.session);
-        room.onNodeDone(host.session);
-        room.onNodeDone(guest.session);
-        room.onMapSelect(host.session, json("""
-                {"nodeId":1,"isBattle":true,"monsterHp":100,"attackInterval":3}
-                """));
-
-        host.payloads.clear();
-        room.onTurnReady(host.session, json("{\"damage\":-50,\"grid\":[]}"));
-        room.onTurnReady(guest.session, json("{\"damage\":0,\"grid\":[]}"));
-
-        assertThat(host.messages())
-                .filteredOn(n -> n.path("type").asText().equals("resolve"))
-                .singleElement()
-                .satisfies(n -> assertThat(n.path("monsterHp").asInt()).isEqualTo(100));
-
-        room.close(host.session);
-    }
-
-    @Test
-    void overflowingCombinedDamageStillKillsMonster() throws Exception {
-        SessionProbe host = session("host");
-        SessionProbe guest = session("guest");
-        Room room = new Room("P1", host.session, "P1", new WebSocketMessenger(mapper));
+    @BeforeEach
+    void preparePlayersAndMap() throws IOException {
+        host = new TestPlayer("host");
+        guest = new TestPlayer("guest");
+        room = new Room("P1", host.session, "P1", new WebSocketMessenger(mapper));
         room.addGuest(guest.session, "P2");
         room.setReady(host.session, true);
         room.setReady(guest.session, true);
         room.startByHost(host.session);
         room.onNodeDone(host.session);
         room.onNodeDone(guest.session);
-        room.onMapSelect(host.session, json("{\"nodeId\":1,\"isBattle\":true,\"monsterHp\":100}"));
+    }
 
-        host.payloads.clear();
-        room.onTurnReady(host.session, json("{\"damage\":2147483647}"));
-        room.onTurnReady(guest.session, json("{\"damage\":2147483647}"));
-
-        assertThat(host.messages())
-                .anyMatch(n -> n.path("type").asText().equals("resolve")
-                        && n.path("monsterHp").asInt() == 0
-                        && n.path("monsterDead").asBoolean());
-
+    @AfterEach
+    void closeRoom() {
         room.close(host.session);
     }
 
-    private JsonNode json(String value) throws Exception {
-        return mapper.readTree(value);
+    @Test
+    void negativeDamageCannotHealMonster() {
+        startBattle(100);
+
+        submitDamage(host, 1, -50);
+        submitDamage(guest, 1, 0);
+
+        assertThat(host.messages("resolve")).singleElement()
+                .satisfies(message -> assertThat(message.path("monsterHp").asInt()).isEqualTo(100));
     }
 
-    private SessionProbe session(String id) throws Exception {
-        WebSocketSession session = mock(WebSocketSession.class);
-        List<String> payloads = new ArrayList<>();
-        when(session.getId()).thenReturn(id);
-        when(session.isOpen()).thenReturn(true);
-        doAnswer(invocation -> {
-            payloads.add(invocation.getArgument(0, TextMessage.class).getPayload());
-            return null;
-        }).when(session).sendMessage(any());
-        return new SessionProbe(session, payloads);
+    @Test
+    void overflowingCombinedDamageStillKillsMonster() {
+        startBattle(100);
+
+        submitDamage(host, 1, Integer.MAX_VALUE);
+        submitDamage(guest, 1, Integer.MAX_VALUE);
+
+        assertThat(host.messages("resolve")).singleElement().satisfies(message -> {
+            assertThat(message.path("monsterHp").asInt()).isZero();
+            assertThat(message.path("monsterDead").asBoolean()).isTrue();
+        });
     }
 
-    private record SessionProbe(WebSocketSession session, List<String> payloads) {
-        List<JsonNode> messages() {
-            return payloads.stream().map(payload -> {
-                try {
-                    return new ObjectMapper().readTree(payload);
-                } catch (Exception e) {
-                    throw new AssertionError(e);
-                }
-            }).toList();
-        }
+    @Test
+    void staleOrDuplicateTurnCannotBecomeNextTurnDamage() {
+        startBattle(100);
+
+        submitDamage(host, 1, 10);
+        submitDamage(host, 1, 90);
+        submitDamage(guest, 1, 0);
+        submitDamage(host, 1, 90);
+        submitDamage(host, 2, 0);
+        submitDamage(guest, 2, 0);
+
+        List<JsonNode> resolves = host.messages("resolve");
+        assertThat(resolves).hasSize(2);
+        assertThat(resolves).allSatisfy(message -> assertThat(message.path("monsterHp").asInt()).isEqualTo(90));
+        assertThat(host.messages("turnRejected")).hasSize(1);
+    }
+
+    @Test
+    void lethalResolveContainsBattleEndWithoutSeparateRaceMessage() {
+        startBattle(10);
+
+        submitDamage(host, 1, 10);
+        submitDamage(guest, 1, 0);
+
+        assertThat(host.messages("resolve")).singleElement().satisfies(message -> {
+            assertThat(message.path("turnId").asInt()).isEqualTo(1);
+            assertThat(message.path("battleEnd").asBoolean()).isTrue();
+            assertThat(message.path("nodeId").asInt()).isEqualTo(1);
+        });
+        assertThat(host.messages("battleEnd")).isEmpty();
+    }
+
+    private void startBattle(int hp) {
+        var node = mapper.createObjectNode()
+                .put("nodeId", 1)
+                .put("isBattle", true)
+                .put("monsterHp", hp)
+                .put("attackInterval", 3);
+        room.onMapSelect(host.session, node);
+        host.clearMessages();
+        guest.clearMessages();
+    }
+
+    private void submitDamage(TestPlayer player, int turnId, int damage) {
+        var turn = mapper.createObjectNode().put("turnId", turnId).put("damage", damage);
+        room.onTurnReady(player.session, turn);
+        var done = mapper.createObjectNode().put("nodeId", 1).put("turnId", turnId).put("gridWidth", 11).put("gridHeight", 21);
+        var cells = done.putArray("grid");
+        for (int i = 0; i < 231; i++) cells.add(0);
+        room.onPatternDone(host.session, done);
+        room.onPatternDone(guest.session, done);
     }
 }

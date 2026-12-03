@@ -41,7 +41,7 @@ public class RewardCard : MonoBehaviour
 
         // 아트: 블록 모양을 UI 셀로 그림 (앵커 영역 안에 고정 → 설명칸 침범 불가, 이미지 미사용)
         foreach (Transform c in _artHost) Destroy(c.gameObject);
-        ShapeMiniView.Build(_artHost, prefab.name, colorID, 95f);
+        ShapeMiniView.Build(_artHost, prefab.name, colorID);
         _quarter = 0; _rotTimer = 0f;
         _artHost.localRotation = Quaternion.identity;
 

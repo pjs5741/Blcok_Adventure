@@ -20,7 +20,8 @@ public class TooltipUI : MonoBehaviour
     }
 
     RectTransform _panel;
-    Canvas _canvas;   //--- 2026-07-10 scaleFactor 보정용
+    Vector2 _lastCanvasSize;
+    Canvas _canvas;
     Text _title, _body;
     bool _visible;
 
@@ -44,30 +45,31 @@ public class TooltipUI : MonoBehaviour
         UIScale.Configure(canvasGO.GetComponent<CanvasScaler>());   //--- 2026-07-03 해상도 스케일 통일
         _canvas = canvas;
 
-        var panelGO = new GameObject("Panel", typeof(RectTransform), typeof(Image),
-            typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
-        panelGO.transform.SetParent(canvasGO.transform, false);
-        _panel = panelGO.GetComponent<RectTransform>();
-        _panel.anchorMin = _panel.anchorMax = Vector2.zero;   // 좌하단 앵커 → anchoredPosition = 스크린 픽셀로 배치(안정적)
-        _panel.pivot = new Vector2(0f, 1f);                   // 좌상단 기준 → 커서 우하단에 표시
-        _panel.sizeDelta = new Vector2(600, 0);
-
+        var panelGO = UIBuilder.NewUI("Panel", canvasGO.transform, typeof(RectTransform), typeof(Image));
+        _panel = (RectTransform)panelGO.transform;
+        UIBuilder.SetRect(_panel, new Vector2(0f, 1f), new Vector2(0.3125f, 0.3f), Vector2.up);
         var bg = panelGO.GetComponent<Image>();
         bg.color = new Color(0.05f, 0.06f, 0.09f, 0.96f);
         bg.raycastTarget = false;
 
-        var vlg = panelGO.GetComponent<VerticalLayoutGroup>();
-        vlg.padding = new RectOffset(28, 28, 22, 22);
-        vlg.spacing = 12;
-        vlg.childControlWidth = true; vlg.childControlHeight = true;
-        vlg.childForceExpandWidth = true; vlg.childForceExpandHeight = false;
-
-        var fit = panelGO.GetComponent<ContentSizeFitter>();
-        fit.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;   // 폭은 380 고정
-        fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;     // 높이는 내용에 맞춤
-
         _title = NewText("Title", panelGO.transform, font, 48, FontStyle.Bold, new Color(0.97f, 0.86f, 0.5f));
         _body = NewText("Body", panelGO.transform, font, 40, FontStyle.Normal, new Color(0.9f, 0.9f, 0.9f));
+        UIBuilder.SetAnchors(_title.rectTransform, new Vector2(0.047f, 0.7f), new Vector2(0.953f, 0.94f));
+        UIBuilder.SetAnchors(_body.rectTransform, new Vector2(0.047f, 0.06f), new Vector2(0.953f, 0.66f));
+    }
+
+    void LayoutContent()
+    {
+        _panel.ForceUpdateRectTransforms();
+        // 내용에 필요한 줄 수로 높이를 정하되, 결과는 캔버스 높이의 비율이다.
+        float titleHeight = _title.preferredHeight / UIScale.Reference.y;
+        float bodyHeight = _body.preferredHeight / UIScale.Reference.y;
+        float height = Mathf.Clamp(titleHeight + bodyHeight + 0.055f, 0.12f, 0.7f);
+        UIBuilder.SetRect(_panel, Vector2.up, new Vector2(0.3125f, height), Vector2.up);
+        float titleBottom = 1f - 0.02f / height - titleHeight / height;
+        UIBuilder.SetAnchors(_title.rectTransform, new Vector2(0.047f, titleBottom), new Vector2(0.953f, 1f - 0.02f / height));
+        UIBuilder.SetAnchors(_body.rectTransform, new Vector2(0.047f, 0.02f / height), new Vector2(0.953f, titleBottom - 0.015f / height));
+        _lastCanvasSize = ((RectTransform)_canvas.transform).rect.size;
     }
 
     Text NewText(string name, Transform parent, Font font, int size, FontStyle style, Color color)
@@ -77,7 +79,10 @@ public class TooltipUI : MonoBehaviour
         var t = go.GetComponent<Text>();
         t.font = font; t.fontSize = size; t.fontStyle = style; t.color = color;
         t.horizontalOverflow = HorizontalWrapMode.Wrap;
-        t.verticalOverflow = VerticalWrapMode.Overflow;
+        t.verticalOverflow = VerticalWrapMode.Truncate;
+        t.resizeTextForBestFit = true;
+        t.resizeTextMinSize = 16;
+        t.resizeTextMaxSize = size;
         t.raycastTarget = false;
         return t;
     }
@@ -89,6 +94,8 @@ public class TooltipUI : MonoBehaviour
         _body.text = body;
         _visible = true;
         _panel.gameObject.SetActive(true);
+        Canvas.ForceUpdateCanvases();
+        LayoutContent();
         PositionAtMouse();
     }
 
@@ -106,22 +113,19 @@ public class TooltipUI : MonoBehaviour
 
     void LateUpdate()
     {
-        if (_visible) PositionAtMouse();
+        if (!_visible) return;
+        if (_lastCanvasSize != ((RectTransform)_canvas.transform).rect.size) LayoutContent();
+        PositionAtMouse();
     }
 
     void PositionAtMouse()
     {
-        //--- 2026-07-10 CanvasScaler 사용 시 anchoredPosition은 "캔버스 단위"인데 마우스는 "스크린 픽셀"이라
-        // 해상도가 1920x1080이 아니면 scaleFactor만큼 어긋나(마우스에서 멀어짐) → 스케일로 나눠 보정
-        float sf = (_canvas != null && _canvas.scaleFactor > 0f) ? _canvas.scaleFactor : 1f;
-        Vector2 m = (Vector2)Input.mousePosition / sf;
-        float screenW = Screen.width / sf, screenH = Screen.height / sf;
-
-        Vector2 pos = m + new Vector2(16f, -16f);
-        float w = _panel.rect.width, h = _panel.rect.height;
-        // 화면 밖으로 안 나가게 클램프 (pivot 좌상단 기준: 패널은 [x, x+w] x [y-h, y] 차지)
-        float x = Mathf.Clamp(pos.x, 0f, Mathf.Max(0f, screenW - w));
-        float y = Mathf.Clamp(pos.y, h, screenH);
-        _panel.anchoredPosition = new Vector2(x, y);   // 앵커 좌하단(0,0) 기준, 캔버스 단위
+        Vector2 mouse = new Vector2(Input.mousePosition.x / Mathf.Max(1, Screen.width),
+            Input.mousePosition.y / Mathf.Max(1, Screen.height));
+        Vector2 size = _panel.anchorMax - _panel.anchorMin;
+        Vector2 position = mouse + new Vector2(0.0083f, -0.0148f);
+        position.x = Mathf.Clamp(position.x, 0f, 1f - size.x);
+        position.y = Mathf.Clamp(position.y, size.y, 1f);
+        UIBuilder.SetRect(_panel, position, size, Vector2.up);
     }
 }

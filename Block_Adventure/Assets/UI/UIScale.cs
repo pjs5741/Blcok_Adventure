@@ -7,6 +7,18 @@ public static class UIScale
 {
     public static readonly Vector2 Reference = new Vector2(1920, 1080);
 
+    public static Canvas FindSceneCanvas()
+    {
+        Canvas result = null;
+        var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+        foreach (var canvas in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+        {
+            if (!canvas.isRootCanvas || canvas.renderMode == RenderMode.WorldSpace || canvas.gameObject.scene != scene) continue;
+            if (result == null || canvas.sortingOrder < result.sortingOrder) result = canvas;
+        }
+        return result;
+    }
+
     // 코드로 새로 만든 캔버스의 스케일러 설정(동적 오버레이 캔버스용)
     public static void Configure(CanvasScaler cs)
     {

@@ -140,7 +140,7 @@ public class ShopManager : MonoBehaviour
         {
             var shapeHost = UIBuilder.NewUI("Shape", slot.transform, typeof(RectTransform));
             UIBuilder.SetAnchors((RectTransform)shapeHost.transform, new Vector2(0.15f, 0.55f), new Vector2(0.85f, 0.9f));
-            ShapeMiniView.Build((RectTransform)shapeHost.transform, shapeName, colorID, 30f);
+            ShapeMiniView.Build((RectTransform)shapeHost.transform, shapeName, colorID);
             //--- 2026-07-15 이름/가격 세로 범위가 겹쳐 글씨가 포개지던 문제 → 이름(0.42~0.52)·가격(0.29~0.4)으로 분리
             CreateChildText(slot.transform, "Name", new Vector2(0, 0.42f), new Vector2(1, 0.52f), itemName, 30, Color.white);
             isCard = true;

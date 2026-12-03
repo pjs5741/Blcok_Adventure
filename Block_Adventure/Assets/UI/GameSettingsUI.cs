@@ -43,8 +43,8 @@ public sealed class GameSettingsUI : MonoBehaviour
         UIScale.Configure(cgo.GetComponent<CanvasScaler>());
 
         var gear = UIBuilder.Button(cgo.transform, "SettingsButton", "설정", 25, Open, new Color(0.12f, 0.15f, 0.2f, 0.94f));
-        var gr = (RectTransform)gear.transform; gr.anchorMin = gr.anchorMax = new Vector2(1f, 1f); gr.pivot = new Vector2(1f, 1f);
-        gr.anchoredPosition = new Vector2(-24f, -24f); gr.sizeDelta = new Vector2(118f, 54f);
+        UIBuilder.SetRect((RectTransform)gear.transform, new Vector2(0.9875f, 0.978f),
+            new Vector2(0.0615f, 0.05f), Vector2.one);
     }
 
     void Open()
@@ -99,8 +99,17 @@ public sealed class GameSettingsUI : MonoBehaviour
         slider.fillRect = fill.rectTransform; slider.targetGraphic = fill;
         var handleArea = UIBuilder.NewUI("Handle Slide Area", go.transform, typeof(RectTransform)); UIBuilder.Stretch((RectTransform)handleArea.transform);
         var handle = UIBuilder.Image(handleArea.transform, "Handle", new Color(1f, 0.9f, 0.55f));
-        var hr = handle.rectTransform; hr.sizeDelta = new Vector2(30f, 54f); slider.handleRect = hr;
-        slider.onValueChanged.AddListener(v => { set(v); if (label == "효과음" || label == "UI 소리") AudioManager.Play(GameSound.UiClick, 0.35f); });
+        // Slider의 기본 핸들은 앵커를 한 점으로 덮어쓰므로, 표시 영역을 비율로 직접 갱신한다.
+        void PlaceHandle(float value) => UIBuilder.SetRect(handle.rectTransform,
+            new Vector2(0.03f + value * 0.94f, 0.5f), new Vector2(0.06f, 1.4f), Vector2.one * 0.5f);
+        PlaceHandle(slider.value);
+        slider.targetGraphic = handle;
+        slider.onValueChanged.AddListener(v =>
+        {
+            PlaceHandle(v);
+            set(v);
+            if (label == "효과음" || label == "UI 소리") AudioManager.Play(GameSound.UiClick, 0.35f);
+        });
     }
 
     Text MakeToggle(Transform parent, string name, float y, UnityEngine.Events.UnityAction action)

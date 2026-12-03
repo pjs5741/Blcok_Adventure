@@ -1,49 +1,58 @@
 using UnityEngine;
-using System.Collections;
-// omg here too
+
+// 카메라 배치는 판이 결정하고, 흔들림은 그 위치에 일시적인 변위만 더한다.
 public class CameraShake : MonoBehaviour
 {
-    // �̱������� ���� ��𼭵� �θ��� ���� ��
     public static CameraShake Instance;
 
-    private Vector3 originalPos;
-    private float shakeDuration = 0f;
-    private float shakeMagnitude = 0.7f;
-    private float dampingSpeed = 1.0f;
+    Vector3 _offset;
+    float _remaining;
+    float _magnitude;
 
-    void Awake()
+    public Vector3 Position => transform.position - _offset;
+
+    void Awake() => Instance = this;
+
+    public void SetPosition(Vector3 position)
     {
-        Instance = this;
-        originalPos = transform.localPosition;
+        transform.position = position;
+        _offset = Vector3.zero;
     }
 
-    void OnEnable()
+    void LateUpdate()
     {
-        originalPos = transform.localPosition;
+        RemoveOffset();
+        if (_remaining <= 0f) return;
+        if (!GameSettingsUI.ScreenShake) { _remaining = 0f; return; }
+
+        _offset = Random.insideUnitSphere * _magnitude;
+        transform.position += _offset;
+        // 튜토리얼 일시정지 중에도 흔들림은 끝나야 한다.
+        _remaining = Mathf.Max(0f, _remaining - Time.unscaledDeltaTime);
     }
 
-    void Update()
-    {
-        if (shakeDuration > 0)
-        {
-            transform.localPosition = originalPos + Random.insideUnitSphere * shakeMagnitude;
-
-            //--- 2026-07-10 timeScale=0(컨텍스트 튜토리얼 일시정지) 중 셰이크가 영원히 안 끝나던 문제 → unscaled 시간 사용
-            shakeDuration -= Time.unscaledDeltaTime * dampingSpeed;
-        }
-        else
-        {
-            shakeDuration = 0f;
-            transform.localPosition = originalPos; // 원위치 복원
-        }
-    }
-
-    // �ܺο��� �� �Լ��� ȣ���ϸ� ��鸲!
     public void TriggerShake(float duration, float magnitude)
     {
         if (!GameSettingsUI.ScreenShake) return;
-        shakeDuration = duration;
-        shakeMagnitude = magnitude;
-        originalPos = transform.localPosition; // ���� ��ġ ������ ���
+        _remaining = Mathf.Max(0f, duration);
+        _magnitude = Mathf.Max(0f, magnitude);
+    }
+
+    void RemoveOffset()
+    {
+        if (_offset == Vector3.zero) return;
+        transform.position -= _offset;
+        _offset = Vector3.zero;
+    }
+
+    void OnDisable()
+    {
+        RemoveOffset();
+        _remaining = 0f;
+    }
+
+    void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
     }
 }

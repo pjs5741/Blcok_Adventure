@@ -1,0 +1,90 @@
+package com.example.coop;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import static org.assertj.core.api.Assertions.assertThat;
+
+class PatternParityTest {
+    final ObjectMapper json = new ObjectMapper();
+    Room room;
+    TestPlayer host, guest;
+    @BeforeEach void setup() throws Exception {
+        host = new TestPlayer("h"); guest = new TestPlayer("g");
+        room = new Room("test", host.session, "h", new WebSocketMessenger(json));
+        room.addGuest(guest.session,"g");
+        room.setReady(host.session,true); room.setReady(guest.session,true);
+        room.startByHost(host.session); room.onNodeDone(host.session); room.onNodeDone(guest.session);
+    }
+    void start(String intent) {
+        var m=json.createObjectNode().put("nodeId",1).put("monsterHp",1000).put("attackInterval",1);
+        m.putArray("intentPool").add(intent);
+        room.onMapSelect(host.session,m);
+    }
+    ObjectNode turn(int n) { return json.createObjectNode().put("nodeId",1).put("turnId",n).put("damage",0); }
+    ObjectNode board(int turn,int width,int height) {
+        var b=json.createObjectNode().put("nodeId",1).put("turnId",turn).put("gridWidth",width).put("gridHeight",height);
+        var a=b.putArray("grid"); for(int i=0;i<width*height;i++) a.add(i==width*height-1?4:0);
+        return b;
+    }
+    void ready(ObjectNode h,ObjectNode g) { room.onTurnReady(host.session,h); room.onTurnReady(guest.session,g); }
+    @ParameterizedTest @ValueSource(strings={"RowAttack","ConvertBlocks","Blind","GravityShift","GravityShiftRight","Pivot","SelfCleanse","Dispel","Freeze","TimeBomb","Devour"})
+    void everySoloPatternReachesBothPlayersWithSameSeed(String intent) {
+        start(intent); ready(turn(1),turn(1));
+        var h=host.messages("resolve").get(0); var g=guest.messages("resolve").get(0);
+        assertThat(h.path("intent").asText()).isEqualTo(intent);
+        assertThat(g.path("intent")).isEqualTo(h.path("intent"));
+        assertThat(g.path("intentSeed")).isEqualTo(h.path("intentSeed"));
+        assertThat(g.path("nextIntentSeed")).isEqualTo(h.path("nextIntentSeed"));
+    }
+    @Test void rotationDimensionsAndCompletionBarrierFollowBothPlayers() {
+        start("Pivot"); ready(turn(1),turn(1));
+        room.onPatternDone(host.session,board(1,21,11));
+        room.onTurnReady(host.session,turn(2));
+        assertThat(host.messages("turnRejected")).hasSize(1);
+        assertThat(host.messages("patternComplete")).isEmpty();
+        room.onPatternDone(guest.session,board(1,21,11));
+        assertThat(host.messages("patternComplete").get(0).path("partnerGridWidth").asInt()).isEqualTo(21);
+        room.onPatternDone(guest.session,board(1,11,21));
+        assertThat(host.messages("patternComplete")).hasSize(1);
+        room.onGrid(guest.session,board(2,11,21));
+        assertThat(host.messages("grid").get(0).path("partnerGridHeight").asInt()).isEqualTo(21);
+        ready(turn(2),turn(2)); assertThat(host.messages("resolve")).hasSize(2);
+    }
+    @Test void shieldsDelaySharedAttackAndOnlyOnePlayerPays() {
+        start("Pivot"); ready(turn(1).put("shieldStacks",10),turn(1).put("shieldStacks",20));
+        var h=host.messages("resolve").get(0); var g=guest.messages("resolve").get(0);
+        assertThat(h.path("intent").asText()).isEqualTo("None");
+        assertThat(h.path("nextIntent").asText()).isEqualTo("Pivot");
+        assertThat(h.path("shieldSpent").asInt()).isEqualTo(10);
+        assertThat(g.path("shieldSpent").asInt()).isZero();
+        room.onPatternDone(host.session,board(1,11,21)); room.onPatternDone(guest.session,board(1,11,21));
+        ready(turn(2),turn(2)); assertThat(host.messages("resolve").get(1).path("intent").asText()).isEqualTo("Pivot");
+    }
+    @Test void guardianDelayWorksBeforeShieldConsumption() {
+        start("RowAttack"); ready(turn(1).put("attackDelay",1).put("shieldStacks",10),turn(1));
+        var r=host.messages("resolve").get(0);
+        assertThat(r.path("intent").asText()).isEqualTo("None");
+        assertThat(r.path("shieldSpent").asInt()).isZero();
+        assertThat(r.path("attackCountdown").asInt()).isEqualTo(1);
+    }
+    @Test void devourGrowthUsesBothBoardsExactlyOnce() {
+        start("Devour"); ready(turn(1),turn(1));
+        room.onPatternDone(host.session,board(1,11,21).put("devouredBlocks",2));
+        room.onPatternDone(host.session,board(1,11,21).put("devouredBlocks",99));
+        room.onPatternDone(guest.session,board(1,11,21).put("devouredBlocks",5));
+        assertThat(host.messages("patternComplete").get(0).path("devouredBlocks").asInt()).isEqualTo(7);
+        assertThat(guest.messages("patternComplete").get(0).path("devouredBlocks").asInt()).isEqualTo(7);
+    }
+    @Test void oldBattleAndInvalidBoardCannotOverwritePreviewOrResolve() {
+        start("Pivot");
+        room.onGrid(host.session,board(1,21,11).put("nodeId",99));
+        room.onGrid(host.session,board(1,21,11).put("gridWidth",1));
+        room.onTurnReady(host.session,turn(1).put("nodeId",99)); room.onTurnReady(guest.session,turn(1));
+        assertThat(guest.messages("grid")).isEmpty(); assertThat(guest.messages("resolve")).isEmpty();
+        room.onTurnReady(host.session,turn(1)); assertThat(guest.messages("resolve")).hasSize(1);
+    }
+}

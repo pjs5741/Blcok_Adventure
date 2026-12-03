@@ -53,7 +53,7 @@ public class CoopLobby : MonoBehaviour
         if (_connectTimer >= ConnectTimeout)
         {
             _timedOut = true;
-            SetStatus($"서버 연결 실패 ({ConnectTimeout:0}초 초과) — 서버(8888)가 켜져 있는지 확인하세요.");
+            SetStatus($"서버 연결 실패 ({ConnectTimeout:0}초 초과) — 게임 서버가 켜져 있는지 확인하세요.");
         }
     }
 
@@ -72,15 +72,19 @@ public class CoopLobby : MonoBehaviour
     void RenderRooms(CoopClient.RoomInfo[] rooms)
     {
         if (_roomList == null) return;
-        foreach (Transform c in _roomList) Destroy(c.gameObject);
-        if (rooms.Length == 0) { UIBuilder.Text(_roomList, "empty", "열린 방이 없습니다. '방 만들기'를 눌러보세요.", 24, new Color(0.7f,0.7f,0.75f), TextAnchor.MiddleCenter); return; }
+        foreach (Transform c in _roomList) { c.gameObject.SetActive(false); Destroy(c.gameObject); }
+        var items = new System.Collections.Generic.List<RectTransform>();
+        if (rooms.Length == 0)
+            items.Add(UIBuilder.Text(_roomList, "empty", "열린 방이 없습니다. '방 만들기'를 눌러보세요.",
+                24, new Color(0.7f, 0.7f, 0.75f), TextAnchor.MiddleCenter).rectTransform);
         foreach (var r in rooms)
         {
             string label = $"방 {r.host}  ({r.count}/2){(r.started ? " · 진행중" : "")}";
             var btn = UIBuilder.Button(_roomList, "Room_" + r.id, label, 26, () => _c.JoinRoom(r.id), new Color(0.25f, 0.35f, 0.5f));
             btn.interactable = !r.started && r.count < 2;
-            var le = btn.gameObject.AddComponent<LayoutElement>(); le.minHeight = 60;
+            items.Add((RectTransform)btn.transform);
         }
+        UIBuilder.LayoutScrollGrid(_roomList, items, 1, 0.085f, new Vector2(0.01f, 0.012f));
     }
 
     void RenderRoom(CoopClient.RoomState s)
@@ -114,20 +118,17 @@ public class CoopLobby : MonoBehaviour
         _lobbyPanel = UIBuilder.NewUI("LobbyPanel", _root.transform, typeof(RectTransform));
         UIBuilder.SetAnchors((RectTransform)_lobbyPanel.transform, new Vector2(0f,0f), new Vector2(1f,0.92f));
 
-        UIBuilder.Text(_lobbyPanel.transform, "T", "로비", 40, new Color(1f,0.85f,0.3f), TextAnchor.UpperCenter)
-            .rectTransform.anchorMin = new Vector2(0,0.9f);
+        var title = UIBuilder.Text(_lobbyPanel.transform, "T", "로비", 40, new Color(1f,0.85f,0.3f), TextAnchor.UpperCenter);
+        UIBuilder.SetAnchors(title.rectTransform, new Vector2(0.2f, 0.9f), new Vector2(0.8f, 1f));
 
         // 방 목록(왼쪽) — 스크롤
         var scroll = UIBuilder.NewUI("RoomScroll", _lobbyPanel.transform, typeof(RectTransform), typeof(ScrollRect), typeof(RectMask2D), typeof(Image));
         UIBuilder.SetAnchors((RectTransform)scroll.transform, new Vector2(0.04f, 0.14f), new Vector2(0.5f, 0.88f));
         scroll.GetComponent<Image>().color = new Color(1f,1f,1f,0.04f);
-        var content = UIBuilder.NewUI("Content", scroll.transform, typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+        var content = UIBuilder.NewUI("Content", scroll.transform, typeof(RectTransform));
         _roomList = (RectTransform)content.transform;
-        _roomList.anchorMin = new Vector2(0,1); _roomList.anchorMax = new Vector2(1,1); _roomList.pivot = new Vector2(0.5f,1);
-        _roomList.offsetMin = Vector2.zero; _roomList.offsetMax = Vector2.zero;
-        var vlg = content.GetComponent<VerticalLayoutGroup>(); vlg.spacing = 8; vlg.padding = new RectOffset(8,8,8,8); vlg.childControlHeight = true; vlg.childForceExpandHeight = false; vlg.childControlWidth = true; vlg.childForceExpandWidth = true;
-        content.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-        var sr = scroll.GetComponent<ScrollRect>(); sr.content = _roomList; sr.horizontal = false; sr.vertical = true; sr.movementType = ScrollRect.MovementType.Clamped;
+        UIBuilder.Stretch(_roomList);
+        var sr = scroll.GetComponent<ScrollRect>(); sr.viewport = (RectTransform)scroll.transform; sr.content = _roomList; sr.horizontal = false; sr.vertical = true; sr.movementType = ScrollRect.MovementType.Clamped;
 
         var make = UIBuilder.Button(_lobbyPanel.transform, "Make", "방 만들기", 30, () => _c.CreateRoom(), new Color(0.3f,0.5f,0.4f));
         UIBuilder.SetAnchors((RectTransform)make.transform, new Vector2(0.04f, 0.05f), new Vector2(0.5f, 0.12f));
@@ -148,8 +149,8 @@ public class CoopLobby : MonoBehaviour
         _roomPanel = UIBuilder.NewUI("RoomPanel", _root.transform, typeof(RectTransform));
         UIBuilder.SetAnchors((RectTransform)_roomPanel.transform, new Vector2(0f,0f), new Vector2(1f,0.92f));
 
-        UIBuilder.Text(_roomPanel.transform, "T", "대기실", 40, new Color(1f,0.85f,0.3f), TextAnchor.UpperCenter)
-            .rectTransform.anchorMin = new Vector2(0,0.9f);
+        var title = UIBuilder.Text(_roomPanel.transform, "T", "대기실", 40, new Color(1f,0.85f,0.3f), TextAnchor.UpperCenter);
+        UIBuilder.SetAnchors(title.rectTransform, new Vector2(0.2f, 0.9f), new Vector2(0.8f, 1f));
 
         _roomInfo = UIBuilder.Text(_roomPanel.transform, "Info", "", 32, Color.white, TextAnchor.UpperLeft);
         UIBuilder.SetAnchors(_roomInfo.rectTransform, new Vector2(0.06f, 0.6f), new Vector2(0.5f, 0.86f));

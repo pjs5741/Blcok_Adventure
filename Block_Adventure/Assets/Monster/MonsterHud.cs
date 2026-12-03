@@ -46,10 +46,7 @@ public class MonsterHud
         _intentTip = iconObj.GetComponent<TooltipTarget>();
 
         RectTransform rt = iconObj.GetComponent<RectTransform>();
-        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.anchoredPosition = new Vector2(0, 40);
-        rt.sizeDelta = new Vector2(48, 48);
+        UIBuilder.SetRect(rt, new Vector2(0.5f, 2.5f), new Vector2(0.48f, 2.4f), Vector2.one * 0.5f);
 
         // 공격까지 남은 턴 숫자 — 인텐트 아이콘 우하단(독/화상 배지와 동일한 위치 규칙)
         GameObject cdObj = new GameObject("Countdown", typeof(RectTransform), typeof(Text));
@@ -63,14 +60,11 @@ public class MonsterHud
         _countdown.horizontalOverflow = HorizontalWrapMode.Overflow;
         _countdown.verticalOverflow = VerticalWrapMode.Overflow;
         RectTransform cdrt = cdObj.GetComponent<RectTransform>();
-        cdrt.anchorMin = cdrt.anchorMax = new Vector2(1f, 0f);   // 우하단
-        cdrt.pivot = new Vector2(1f, 0f);
-        cdrt.anchoredPosition = new Vector2(6, -4);
-        cdrt.sizeDelta = new Vector2(40, 26);
+        PlaceCount(cdrt);
 
         // 상태(독/화상) 배지 — 아이콘 이미지 + 우하단 숫자 + 호버 툴팁. 인텐트 옆에 나란히.
-        _poisonBadge = CreateDebuffBadge(canvas.transform, 3, new Vector2(50, 40), out _poisonCount);  // 독=독약
-        _burnBadge   = CreateDebuffBadge(canvas.transform, 2, new Vector2(98, 40), out _burnCount);    // 화상=화염
+        _poisonBadge = CreateDebuffBadge(canvas.transform, 3, new Vector2(1f, 2.5f), out _poisonCount);  // 독=독약
+        _burnBadge   = CreateDebuffBadge(canvas.transform, 2, new Vector2(1.54f, 2.5f), out _burnCount);    // 화상=화염
     }
 
     // 인텐트 아이콘 + 호버 툴팁 갱신
@@ -98,8 +92,7 @@ public class MonsterHud
     // 독/화상 배지 갱신 — 걸린 순서(order 작을수록 왼쪽)로 빈틈없이 배치
     public void SetStatus(int poisonStacks, int poisonOrder, int burnStacks, int burnOrder)
     {
-        const float baseX = 50f, y = 40f;
-        float spacing = Tuning.BadgeSpacing;
+        const float baseX = 1f, y = 2.5f, spacing = 0.54f;
 
         var active = new System.Collections.Generic.List<(int order, GameObject badge, Text count, int stacks)>();
         if (poisonStacks > 0 && _poisonBadge != null) active.Add((poisonOrder, _poisonBadge, _poisonCount, poisonStacks));
@@ -112,13 +105,14 @@ public class MonsterHud
         for (int i = 0; i < active.Count; i++)
         {
             active[i].badge.SetActive(true);
-            ((RectTransform)active[i].badge.transform).anchoredPosition = new Vector2(baseX + i * spacing, y);
+            UIBuilder.SetRect((RectTransform)active[i].badge.transform, new Vector2(baseX + i * spacing, y),
+                new Vector2(0.48f, 2.4f), Vector2.one * 0.5f);
             if (active[i].count != null) active[i].count.text = active[i].stacks.ToString();
         }
     }
 
     // 디버프 배지 생성: 아이콘 + 우하단 숫자 텍스트 + 호버 툴팁
-    static GameObject CreateDebuffBadge(Transform parent, int colorID, Vector2 anchoredPos, out Text countText)
+    static GameObject CreateDebuffBadge(Transform parent, int colorID, Vector2 anchorPosition, out Text countText)
     {
         GameObject b = new GameObject("DebuffBadge", typeof(RectTransform), typeof(Image), typeof(TooltipTarget));
         b.transform.SetParent(parent, false);
@@ -132,10 +126,7 @@ public class MonsterHud
         tip.title = BlockColors.Name(colorID);
         tip.body = BlockColors.Desc(colorID);
         var rt = b.GetComponent<RectTransform>();
-        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.anchoredPosition = anchoredPos;
-        rt.sizeDelta = new Vector2(Tuning.BadgeSize, Tuning.BadgeSize);   //--- 버프/디버프 공용 크기
+        UIBuilder.SetRect(rt, anchorPosition, new Vector2(0.48f, 2.4f), Vector2.one * 0.5f);
 
         GameObject c = new GameObject("Count", typeof(RectTransform), typeof(Text));
         c.transform.SetParent(b.transform, false);
@@ -148,11 +139,14 @@ public class MonsterHud
         countText.horizontalOverflow = HorizontalWrapMode.Overflow;
         countText.verticalOverflow = VerticalWrapMode.Overflow;
         var crt = c.GetComponent<RectTransform>();
-        crt.anchorMin = crt.anchorMax = new Vector2(1f, 0f);   // 아이콘 우하단
-        crt.pivot = new Vector2(1f, 0f);
-        crt.anchoredPosition = new Vector2(6, -4);             // 살짝 바깥쪽
-        crt.sizeDelta = new Vector2(40, 26);
+        PlaceCount(crt);
         return b;
+    }
+
+    static void PlaceCount(RectTransform rect)
+    {
+        UIBuilder.SetRect(rect, new Vector2(1.125f, -0.0833f),
+            new Vector2(0.8333f, 0.5417f), Vector2.right);
     }
 
     static Sprite IntentSprite(MonsterIntent intent)

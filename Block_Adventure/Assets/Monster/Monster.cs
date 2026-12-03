@@ -25,10 +25,7 @@ public class Monster : MonoBehaviour
     public bool IsDead => isDead;              // 데스모션이 다 끝나기 전에도 true (죽어가는 몹이 공격/피격되는 것 방지)
     public bool IsDeathPlaying => _deathPlaying;   // GameManager 데드 페이즈가 이게 false 될 때까지 대기
     protected bool _deathPlaying = false;
-    protected int _poisonStacks = 0;
-    protected int _burnStacks = 0;
-    //--- 2026-07-01 디버프 걸린 순서(작을수록 먼저=왼쪽). 소진되면 -1.
-    protected int _poisonOrder = -1, _burnOrder = -1, _debuffSeq = 0;
+    readonly MonsterStatusEffects _status = new MonsterStatusEffects();
     //--- 2026-07-03 공격 주기(프로필별) + 남은 카운트다운 + 특수 인텐트 쿨다운
     protected int attackInterval = 3;   // 일반 3 / 엘리트 2 / 보스 1
     protected int _attackCountdown = 3; // 다음 공격까지 남은 턴
@@ -40,6 +37,11 @@ public class Monster : MonoBehaviour
     //--- 2026-07-15 삼키기(Devour) 성장: 실제로 삼킨 횟수만큼 몸이 커지고(영구), 다음 삼키기 반경도 커짐
     protected int _devourTimes = 0;
     // 현재 삼키기 반경(삼킬수록 +0.15씩, 상한 +1.2). 예고(텔레그래프)와 실행이 같은 값을 쓰도록 단일 소스.
+    public int PendingCoopDevoured { get; private set; }
+    public int PendingCoopAttackDelay { get; private set; }
+    public bool IsAppearanceAnimating { get; private set; }
+    public void BeginCoopPattern() => PendingCoopDevoured = 0;
+    public int ConsumeCoopAttackDelay() { int value = PendingCoopAttackDelay; PendingCoopAttackDelay = 0; return value; }
     public float CurrentDevourRadius => Tuning.DevourRadius + Mathf.Min(_devourTimes * 0.15f, 1.2f);
 
     [Header("보상 블록")]
@@ -51,7 +53,13 @@ public class Monster : MonoBehaviour
     [SerializeField] protected Slider hpSlider;
     protected SpriteRenderer spriteRenderer;
     Animator animator;
-    PivotActor _pivotActor;   //--- 2026-07-09 점프 가격 연출용 (extraOffset 구동)
+    MonsterAttack _attack;
+    PivotActor _pivotActor;
+    bool _appearanceCaptured;
+    Vector3 _originalScale, _originalPosition, _profileScale, _profilePosition;
+    Quaternion _originalRotation;
+    Color _profileColor = Color.white;
+    RuntimeAnimatorController _originalController;
     [SerializeField] protected string attackStateName = "Basic_Attack";   //--- 공격 애니 상태명(애니 변경 시 인스펙터 수정)
     [SerializeField] protected string castStateName = "Cast_Attack";      //--- 2026-07-09 특수패턴(판조작) 시전 애니 상태명(클립은 리소스 작업 때)
 
@@ -64,8 +72,8 @@ public class Monster : MonoBehaviour
         spriteRenderer = GetComponent<SpriteRenderer>();
         animator = GetComponent<Animator>();
         //--- 2026-06-26 피벗 연출 중 카메라 휩쓸림 방지 + 뒤집은 후 간격 유지용 헬퍼 부착
-        _pivotActor = GetComponent<PivotActor>();
-        if (_pivotActor == null) _pivotActor = gameObject.AddComponent<PivotActor>();
+        _pivotActor = GetComponent<PivotActor>() ?? gameObject.AddComponent<PivotActor>();
+        _attack = new MonsterAttack(this, animator, _pivotActor);
         _hud.Build(GetComponentInChildren<Canvas>());   //--- 2026-07-23 머리 위 HUD(인텐트/카운트다운/배지) 구성
         ApplyNodeProfile();   // 현재 노드 타입에 맞는 몬스터 프로필 적용 (HP/색/패턴풀)
         Init();
@@ -76,6 +84,8 @@ public class Monster : MonoBehaviour
         {
             if (CoopSession.MonsterMaxHp > 0) SetMaxHp(CoopSession.MonsterMaxHp);
             SetAttackCountdown(CoopSession.AttackCountdown);
+            if (!string.IsNullOrEmpty(CoopSession.InitialIntent) && CoopSession.InitialIntent != "None")
+                SetIntentByName(CoopSession.InitialIntent, CoopSession.InitialIntentSeed);
         }
     }
 
@@ -84,10 +94,7 @@ public class Monster : MonoBehaviour
     {
         var node = Run.mapState?.GetNode(Run.mapState.currentNodeId);
         NodeType type = node != null ? node.type : NodeType.Battle;
-        //--- 2026-08-24 협동 몬스터 외형 불일치 수정.
-        // 기존에는 Monster.Start가 양쪽 클라이언트에서 로컬 Random으로 먼저 프로필을 골랐고,
-        // GameManager.SetupCoop의 시드 프로필 적용보다 실행 순서가 앞서면 _artApplied 때문에
-        // 최초의 서로 다른 외형(슬라임/좀비)이 남았다. 협동에서는 첫 선택부터 서버 공유 시드만 사용한다.
+        // 양쪽 클라이언트가 처음부터 같은 프로필을 선택하도록 공유 시드를 사용한다.
         MonsterProfile profile = CoopSession.Active
             ? MonsterRegistry.GetForNode(type, CoopSession.MonsterSeed)
             : MonsterRegistry.GetForNode(type);
@@ -99,44 +106,71 @@ public class Monster : MonoBehaviour
     public void SetProfile(MonsterProfile p)
     {
         if (p == null) return;
-        maxHp = p.maxHp;
+        CaptureAppearance();
+        maxHp = Mathf.Max(1f, p.maxHp);
         goldReward = p.goldReward;
         _intentPool = p.intentPool;
         _rewardShapes = p.rewardShapes;
-        _baseColor = p.tint;
         attackInterval = Mathf.Max(1, p.attackInterval);   //--- 2026-07-03 공격 주기
         _canEnrage = p.enrage;   //--- 2026-07-09 광폭화 가능 여부(보스)
-        if (spriteRenderer != null) spriteRenderer.color = _baseColor;
         if (!string.IsNullOrEmpty(p.name)) gameObject.name = p.name;
 
-        //--- 2026-07-14 전용 아트가 있는 프로필: 컨트롤러 교체 + 틴트 해제 + 크기 보정 (중복 적용 방지 플래그)
-        if (!string.IsNullOrEmpty(p.animPath) && !_artApplied)
-        {
-            var ctrl = Resources.Load<RuntimeAnimatorController>(p.animPath);
-            var an = GetComponent<Animator>();
-            if (ctrl != null && an != null)
-            {
-                an.runtimeAnimatorController = ctrl;
-                _baseColor = Color.white;   // 픽셀아트는 원색 그대로 (틴트 구분용 색 제거)
-                if (spriteRenderer != null) spriteRenderer.color = _baseColor;
-                transform.localScale *= p.artScale;
-                if (p.spawnYOffset != 0f) transform.position += new Vector3(0f, p.spawnYOffset, 0f);   //--- 2026-07-21 크기 보정에 따른 발위치 Y 보정(보스 등)
-                _artApplied = true;
-            }
-        }
+        var controller = string.IsNullOrEmpty(p.animPath) ? null : Resources.Load<RuntimeAnimatorController>(p.animPath);
+        bool hasArt = controller != null && animator != null;
+        if (animator != null) animator.runtimeAnimatorController = hasArt ? controller : _originalController;
+        _profileColor = hasArt ? Color.white : p.tint;
+        _profileScale = _originalScale * (hasArt ? p.artScale : 1f);
+        _profilePosition = _originalPosition + (hasArt ? Vector3.up * p.spawnYOffset : Vector3.zero);
+        RestoreAppearance();
     }
-    bool _artApplied;   //--- 2026-07-14 협동(SetProfile 선호출)+Start 중복 적용 방지
+
+    void CaptureAppearance()
+    {
+        if (_appearanceCaptured) return;
+        spriteRenderer = GetComponent<SpriteRenderer>();
+        animator = GetComponent<Animator>();
+        _originalScale = _profileScale = transform.localScale;
+        _originalPosition = _profilePosition = transform.position;
+        _originalRotation = transform.rotation;
+        _originalController = animator != null ? animator.runtimeAnimatorController : null;
+        _appearanceCaptured = true;
+    }
+
+    void RestoreAppearance()
+    {
+        _baseColor = _profileColor;
+        transform.localScale = _profileScale;
+        transform.rotation = _originalRotation;
+        transform.position = _profilePosition;
+        if (_pivotActor != null) _pivotActor.ResetPosition(_profilePosition);
+        foreach (var sprite in GetComponentsInChildren<SpriteRenderer>(true))
+        {
+            var color = sprite.color;
+            color.a = 1f;
+            sprite.color = color;
+        }
+        if (spriteRenderer != null) spriteRenderer.color = _baseColor;
+    }
 
     public virtual void Init()
     {
+        CaptureAppearance();
+        StopAllCoroutines();
         currentHp = maxHp;
         isDead = false;
-        _poisonStacks = 0;
-        _burnStacks = 0;
-        _poisonOrder = -1; _burnOrder = -1; _debuffSeq = 0;
+        _deathPlaying = false;
+        _hitting = false;
+        _enraged = false;
+        _status.Clear();
+        PendingCoopDevoured = PendingCoopAttackDelay = 0;
+        IsAppearanceAnimating = false;
         _devourTimes = 0;   //--- 2026-07-15 전투 단위 삼키기 성장 초기화(재사용 대비)
-        //--- 2026-07-21 재사용(RespawnMonster) 시 사망 페이드아웃으로 내려간 알파 원복
-        foreach (var sr in GetComponentsInChildren<SpriteRenderer>(true)) { var c = sr.color; c.a = 1f; sr.color = c; }
+        if (animator != null && animator.runtimeAnimatorController != null)
+        {
+            animator.Rebind();
+            animator.Update(0f);
+        }
+        RestoreAppearance();
         _attackCountdown = Mathf.Max(1, attackInterval);
         if (_intentCooldown == null) _intentCooldown = new int[System.Enum.GetValues(typeof(MonsterIntent)).Length];
         else System.Array.Clear(_intentCooldown, 0, _intentCooldown.Length);
@@ -158,7 +192,7 @@ public class Monster : MonoBehaviour
         }
 
         if (isDead || _hitting || spriteRenderer == null) return;
-        if (_poisonStacks > 0)
+        if (_status.PoisonStacks > 0)
         {
             float t = (Mathf.Sin(Time.time * Tuning.PoisonPulseRate) + 1f) * 0.5f;   // 0~1 펄스
             spriteRenderer.color = Color.Lerp(_baseColor, PoisonColor, t * Tuning.PoisonColorIntensity);
@@ -172,8 +206,7 @@ public class Monster : MonoBehaviour
     //--- 2026-07-01 정화 패턴: 자신의 독·화상 전부 제거
     public void CleanseSelf()
     {
-        _poisonStacks = 0; _burnStacks = 0;
-        _poisonOrder = -1; _burnOrder = -1;
+        _status.Clear();
         RefreshStatus();
         Debug.Log($"✨ {gameObject.name} 정화 → 독·화상 제거");
     }
@@ -201,54 +234,49 @@ public class Monster : MonoBehaviour
     // 유물(수호의 손) 등 외부에서 공격을 turns턴 미룸
     public void AddAttackDelay(int turns)
     {
-        _attackCountdown += turns;
+        if (turns <= 0) return;
+        if (CoopSession.Active) PendingCoopAttackDelay += turns;
+        else _attackCountdown += turns;
         Debug.Log($"🛡 {gameObject.name} 공격 {turns}턴 지연 (남은 카운트 {_attackCountdown})");
     }
 
-    //--- 2026-06-30 도트(독/화상) 인라인 이벤트 틱 폐기 → GameManager의 전용 DoT 페이즈(TickDoTRoutine)에서 처리(보이게).
-    // OnEnable/OnDisable의 도트 구독 제거 (블라인드/피벗 등 다른 OnTurnStart 구독은 BlockGrid 쪽에서 유지)
-
     public void ApplyPoison(int stacks)
     {
-        if (_poisonStacks == 0) _poisonOrder = _debuffSeq++;   // 처음 걸리는 순간 순서 기록
-        _poisonStacks += stacks;
+        _status.AddPoison(stacks);
         RefreshStatus();
-        Debug.Log($"☠ {gameObject.name} 독 {_poisonStacks}스택 누적");
     }
 
     public void ApplyBurn(int stacks)
     {
-        if (_burnStacks == 0) _burnOrder = _debuffSeq++;
-        _burnStacks += stacks;
+        _status.AddBurn(stacks);
         RefreshStatus();
-        Debug.Log($"🔥 {gameObject.name} 화상 {_burnStacks}스택 누적");
     }
 
-    public bool HasDoT => !isDead && (_poisonStacks > 0 || _burnStacks > 0);
+    public bool HasDoT => !isDead && _status.HasDamage;
 
-    //--- 2026-06-30 도트 페이즈: 화상 → 독 순서로 피격 연출 + 잠깐 멈춤(보이게). GameManager.DotPhase에서 호출.
-    public System.Collections.IEnumerator TickDoTRoutine()
+    public IEnumerator TickDoTRoutine()
     {
-        // 먼저 걸린(왼쪽) 것부터 처리
-        bool poisonFirst = _poisonOrder >= 0 && (_burnOrder < 0 || _poisonOrder <= _burnOrder);
-        if (poisonFirst) { yield return TickOne(true); yield return TickOne(false); }
-        else { yield return TickOne(false); yield return TickOne(true); }
+        foreach (var tick in _status.GetTicks())
+        {
+            if (isDead) yield break;
+            TakeDamage(tick.Amount);
+            _status.Consume(tick.Kind);
+            RefreshStatus();
+            yield return new WaitForSeconds(Tuning.DotTickPause);
+        }
     }
 
-    System.Collections.IEnumerator TickOne(bool poison)
-    {
-        int stacks = poison ? _poisonStacks : _burnStacks;
-        if (stacks <= 0 || isDead) yield break;
+    public DamageTick[] PrepareCoopDotTurn() => _status.GetTicks();
 
-        Debug.Log($"{(poison ? "☠ 독" : "🔥 화상")} 데미지 -{stacks} ({gameObject.name})");
-        TakeDamage(stacks);
-        if (poison) { _poisonStacks = Mathf.Max(0, _poisonStacks - 1); if (_poisonStacks == 0) _poisonOrder = -1; }
-        else        { _burnStacks = Mathf.Max(0, _burnStacks - 1);     if (_burnStacks == 0) _burnOrder = -1; }
+    // 협동에서는 서버가 승인한 턴을 재생할 때 데미지와 스택 감소를 각각 한 번씩 적용한다.
+    public void PlayCoopDot(DamageTick tick)
+    {
+        PlayCoopDamage(tick.Amount);
+        _status.Consume(tick.Kind);
         RefreshStatus();
-        yield return new WaitForSeconds(Tuning.DotTickPause);
     }
 
-    void RefreshStatus() => _hud.SetStatus(_poisonStacks, _poisonOrder, _burnStacks, _burnOrder);
+    void RefreshStatus() => _hud.SetStatus(_status.PoisonStacks, _status.PoisonOrder, _status.BurnStacks, _status.BurnOrder);
 
     public void PickIntent()
     {
@@ -283,6 +311,12 @@ public class Monster : MonoBehaviour
         if (System.Enum.TryParse(name, out MonsterIntent it)) { CurrentIntent = it; RefreshIntent(); RefreshTelegraph(); }
     }
 
+    public void SetIntentByName(string name, int seed)
+    {
+        GameManager.Instance?.blockGrid?.SetPatternSeed(seed);
+        SetIntentByName(name);
+    }
+
     //--- 2026-07-13 인텐트 예고: 삼키기/오염은 대상 칸을 미리 확정해 판에 마커 표시 (그 외 인텐트는 예고 제거)
     void RefreshTelegraph()
     {
@@ -298,7 +332,7 @@ public class Monster : MonoBehaviour
 
     //--- 2026-06-30 공격까지 남은 턴 수 표시 (인텐트 아래). GameManager가 매 턴 갱신.
     //--- 공격까지 남은 턴 수 표시(HUD에 위임). GameManager가 매 턴 갱신.
-    public void SetAttackCountdown(int turns) => _hud.SetCountdown(turns);
+    public void SetAttackCountdown(int turns) { _attackCountdown = Mathf.Max(0, turns); _hud.SetCountdown(turns); }
 
     // 인텐트 아이콘/툴팁 갱신(HUD에 위임)
     void RefreshIntent() => _hud.SetIntent(CurrentIntent, _enraged);
@@ -306,13 +340,10 @@ public class Monster : MonoBehaviour
     // 데미지 받는 함수 (virtual: 자식이 덮어쓰기 가능)
     public virtual void TakeDamage(float damage)
     {
-        if (isDead) return;
+        if (isDead || damage <= 0f || float.IsNaN(damage) || float.IsInfinity(damage)) return;
 
-        currentHp -= damage;
-        Debug.Log($"🩸 {gameObject.name} 피격! -{damage}");
-
-        //--- 2026-07-03 데미지 숫자 팝업(sin 아치)
-        FloatingDamage.Spawn(transform.position + Vector3.up * Tuning.DamagePopupYOffset, damage, Color.white);
+        currentHp = Mathf.Max(0f, currentHp - damage);
+        ShowDamageNumber(damage);
 
         //--- 2026-07-21 [버그픽스] 죽는 데미지면 피격/넉백 트리거(Hit)를 걸지 않고 바로 사망 → death 트리거만 남아
         // AnyState→Death 전이가 확실히 발동. (기존: Hit(damage)의 hit/knockBack 트리거가 death와 같은 프레임에 걸려
@@ -323,10 +354,7 @@ public class Monster : MonoBehaviour
             return;
         }
 
-        AudioManager.PlayMonster(damage >= maxHp * Tuning.HitKnockbackRatio ? GameSound.MonsterHeavyHit : GameSound.MonsterHit, gameObject.name);
-        Hit(damage);
-        // UpdateUI 즉시 갱신 제거 → Update()에서 체력바 보간 (2026-07-01)
-        StartCoroutine(HitEffect());
+        PlayHitReaction(damage);
 
         //--- 2026-07-09 광폭화: 체력 비율 최초 통과 시 1회 발동
         if (_canEnrage && !_enraged && currentHp <= maxHp * Tuning.EnrageHpRatio)
@@ -335,9 +363,32 @@ public class Monster : MonoBehaviour
         }
     }
 
+    // 협동 연출 중의 HP 변화로 사망·유물 효과·광폭화를 확정하지 않는다.
+    // 모든 개별 타격을 재생한 뒤 서버 HP와 monsterDead를 적용한다.
+    public void PlayCoopDamage(int damage)
+    {
+        if (isDead || damage <= 0) return;
+        currentHp = Mathf.Max(0f, currentHp - damage);
+        ShowDamageNumber(damage);
+        PlayHitReaction(damage);
+    }
+
+    void ShowDamageNumber(float damage)
+    {
+        FloatingDamage.Spawn(transform.position + Vector3.up * Tuning.DamagePopupYOffset, damage, Color.white);
+    }
+
+    void PlayHitReaction(float damage)
+    {
+        AudioManager.PlayMonster(damage >= maxHp * Tuning.HitKnockbackRatio ? GameSound.MonsterHeavyHit : GameSound.MonsterHit, gameObject.name);
+        if (animator != null) Hit(damage);
+        StartCoroutine(HitEffect());
+    }
+
     //--- 2026-07-09 광폭화 연출: 셰이크 + 붉은 틴트 + 크기 업. 이후 줄추가가 EnrageRows개(AttackCoroutine).
     IEnumerator EnrageRoutine()
     {
+        IsAppearanceAnimating = true;
         AudioManager.PlayMonster(GameSound.Enrage, gameObject.name);
         _enraged = true;
         var fx = FxTuning.I;
@@ -356,7 +407,7 @@ public class Monster : MonoBehaviour
             t += Time.deltaTime / Mathf.Max(fx.enrageDuration, 0.01f);
             float lin = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t));
             _baseColor = Color.Lerp(from, to, lin);   // 독 펄스/피격 복귀도 이 색 기준
-            if (!_hitting && spriteRenderer != null && _poisonStacks <= 0) spriteRenderer.color = _baseColor;
+            if (!_hitting && spriteRenderer != null && _status.PoisonStacks <= 0) spriteRenderer.color = _baseColor;
             transform.localScale = Vector3.Lerp(s0, s1, lin);
             yield return null;
         }
@@ -365,11 +416,18 @@ public class Monster : MonoBehaviour
 
         // 인텐트 툴팁에 광폭화 반영
         RefreshIntent();
+        IsAppearanceAnimating = false;
     }
 
     //--- 2026-07-15 삼키기 성공(블록을 실제로 삼킴) 시 호출: 몸집 커짐(영구) + 다음 삼키기 반경 강화.
     // BlockGrid.DevourRoutine이 "꿀꺽" 연출 뒤 삼킨 개수와 함께 호출. 헛삼킴(0개, 플레이어 회피)이면 성장 없음.
     public void OnDevoured(int blocksEaten)
+    {
+        if (CoopSession.Active) { PendingCoopDevoured += Mathf.Max(0, blocksEaten); return; }
+        ApplySharedDevourGrowth(blocksEaten);
+    }
+
+    public void ApplySharedDevourGrowth(int blocksEaten)
     {
         if (blocksEaten <= 0) return;
         _devourTimes++;
@@ -379,6 +437,7 @@ public class Monster : MonoBehaviour
 
     IEnumerator DevourGrowRoutine(int blocksEaten)
     {
+        IsAppearanceAnimating = true;
         Vector3 from = transform.localScale;
         float grow = 1f + Mathf.Min(blocksEaten * 0.02f, 0.1f);   // 이번에 삼킨 만큼 커짐(한 번에 최대 +10%)
         Vector3 to = from * grow;
@@ -391,6 +450,7 @@ public class Monster : MonoBehaviour
             yield return null;
         }
         transform.localScale = to;
+        IsAppearanceAnimating = false;
     }
 
     //--- 2026-07-20 협동: 서버가 사망 확정(_coopResolve.monsterDead)했는데 로컬 데미지 반올림으로 아직 안 죽었으면
@@ -405,7 +465,15 @@ public class Monster : MonoBehaviour
     // 사망 처리 (virtual)
     protected virtual void Die()
     {
+        if (isDead) return;
         isDead = true;
+        StopAllCoroutines();
+        _hitting = false;
+        if (animator != null)
+        {
+            animator.ResetTrigger("hit");
+            animator.ResetTrigger("knockBack");
+        }
         AudioManager.PlayMonster(GameSound.MonsterDeath, gameObject.name);
         //--- 2026-07-06 골드는 보상창(RewardManager)에서 눈에 보이게 지급 → 여기선 조용히 안 올림
         Debug.Log($"💀 {gameObject.name} 사망!");
@@ -498,145 +566,7 @@ public class Monster : MonoBehaviour
         }
     }
     
-    public virtual IEnumerator AttackCoroutine()
-    {
-        AudioManager.PlayMonster(IsCastIntent(CurrentIntent) ? GameSound.MonsterCast : GameSound.MonsterAttack, gameObject.name);
-        //--- 2026-07-09 판 회전은 전용 연출: 점프해서 그리드 상단을 가격하고 착지 → 그다음 판이 삐걱→넘어짐(ApplyPivot 내부).
-        // 그 외 인텐트는 기존 제자리 공격 모션.
-        if (CurrentIntent == MonsterIntent.Pivot)
-        {
-            yield return JumpStrikeRoutine();
-            GameManager.Instance.blockGrid.ApplyPivot(3);
-            if (!CoopSession.Active) PickIntent();   //--- 2026-07-20 협동은 서버가 인텐트 소유(피벗은 협동 미사용이지만 일관성)
-            yield break;
-        }
-
-        //--- 2026-07-09 모션 2분화: 물리 공격(줄추가/회색화)=기본공격, 판 조작(중력/은폐/얼림/폭탄/디스펠/정화)=시전(Cast) 모션.
-        // 시전 클립(castAttack)이 아직 없으면 기본공격 폴백.
-        bool cast = IsCastIntent(CurrentIntent) && AnimHelper.TriggerOrFallback(animator, "castAttack", "basicAttack");
-        if (!IsCastIntent(CurrentIntent)) animator.SetTrigger("basicAttack");
-        string waitState = cast ? castStateName : attackStateName;
-
-        float guard = 0f;
-        yield return new WaitUntil(() =>
-        {
-            guard += Time.deltaTime;
-            var state = animator.GetCurrentAnimatorStateInfo(0);
-            return (state.IsName(waitState) && state.normalizedTime >= 0.5f) || guard > Tuning.AttackMaxWait;
-        });
-
-        switch (CurrentIntent)
-        {
-            case MonsterIntent.RowAttack:
-                //--- 2026-07-09 광폭화 상태면 줄을 여러 개 추가
-                int rows = _enraged ? Tuning.EnrageRows : 1;
-                for (int i = 0; i < rows; i++)
-                    GameManager.Instance.blockGrid.ShiftAndCreateRow(99, Color.gray);
-                break;
-            case MonsterIntent.ConvertBlocks:
-                AudioManager.Play(GameSound.Corrupt);
-                GameManager.Instance.blockGrid.ApplyCorruption(Tuning.ConvertSpotCount, Tuning.ConvertSpotRadius);
-                break;
-            case MonsterIntent.Blind:
-                GameManager.Instance.blockGrid.ApplyBlind(3);
-                break;
-            case MonsterIntent.GravityShift:
-                AudioManager.Play(GameSound.Gravity);
-                GameManager.Instance.blockGrid.ApplyGravityShift(true);
-                break;
-            case MonsterIntent.GravityShiftRight:
-                AudioManager.Play(GameSound.Gravity);
-                GameManager.Instance.blockGrid.ApplyGravityShift(false);
-                break;
-            //--- 2026-07-09 Pivot은 위의 전용 연출 분기로 이동
-            // case MonsterIntent.Pivot:
-            //     GameManager.Instance.blockGrid.ApplyPivot(3);
-            //     break;
-            case MonsterIntent.SelfCleanse:
-                AudioManager.Play(GameSound.Cleanse);
-                CleanseSelf();
-                break;
-            case MonsterIntent.Dispel:
-                AudioManager.Play(GameSound.Dispel);
-                if (Run.IsInitialized) { Run.stats.shieldStacks = 0; Run.stats.buffAttack = 0f; }
-                Debug.Log($"✖ {gameObject.name} 디스펠 → 플레이어 버프 제거");
-                break;
-            //--- 2026-07-09 신규 패턴
-            case MonsterIntent.Freeze:
-                AudioManager.Play(GameSound.Freeze);
-                GameManager.Instance.blockGrid.ApplyFreeze(Tuning.FreezeCount, Tuning.FreezeTurns);
-                break;
-            case MonsterIntent.TimeBomb:
-                AudioManager.Play(GameSound.Telegraph);
-                GameManager.Instance.blockGrid.ApplyTimeBomb(Tuning.TimeBombTurns);
-                break;
-            case MonsterIntent.Devour:
-                AudioManager.Play(GameSound.Devour);
-                GameManager.Instance.blockGrid.ApplyDevour(CurrentDevourRadius);   //--- 2026-07-15 삼킬수록 반경↑
-                break;
-        }
-
-        //--- 2026-07-20 협동은 인텐트/예고를 서버가 소유(CoopSyncPhase가 nextIntent로 세팅) → 로컬 재추첨 금지. 솔로만 다음 인텐트 추첨.
-        if (!CoopSession.Active) PickIntent();
-    }
-
-    //--- 2026-07-09 모션 분류: 몸으로 때리는 패턴=기본공격, 판을 조작하는 패턴=시전(Cast)
-    static bool IsCastIntent(MonsterIntent intent) => intent switch
-    {
-        MonsterIntent.RowAttack => false,
-        MonsterIntent.ConvertBlocks => false,
-        MonsterIntent.Pivot => false,   // 피벗은 점프 가격(별도 연출)
-        _ => true   // Blind, GravityShift×2, SelfCleanse, Dispel, Freeze, TimeBomb, Devour(입 벌리기 클립)
-    };
-
-    //--- 2026-07-09 [피벗 전용 연출] 포물선 점프로 그리드 우상단 타격 지점까지 → 공중 가격(기존 공격 모션 재생) → 착지 복귀.
-    // 위치는 PivotActor.extraOffset으로 구동(직접 transform 이동은 PivotActor.LateUpdate가 덮어씀).
-    // 전용 점프킥 애니 클립은 막판 리소스 작업 때 교체.
-    IEnumerator JumpStrikeRoutine()
-    {
-        var fx = FxTuning.I;
-        var grid = GameManager.Instance != null ? GameManager.Instance.blockGrid : null;
-
-        // 타격 지점: 그리드 우상단 모서리 + 오프셋 (그리드 없으면 제자리 공격 폴백)
-        Vector3 disp = Vector3.zero;
-        if (grid != null)
-        {
-            Vector3 strikePos = new Vector3(
-                grid.data.width - 1 + fx.lungeTargetOffset.x,
-                grid.data.height - 1 + fx.lungeTargetOffset.y, transform.position.z);
-            disp = strikePos - transform.position;
-        }
-
-        yield return HopOffset(Vector3.zero, disp, fx.lungeDuration, fx.lungeArc);   // 점프해 들어감
-
-        animator.SetTrigger("basicAttack");   // 공중 가격 (임시: 기본 공격 모션)
-        float guard = 0f;
-        yield return new WaitUntil(() =>
-        {
-            guard += Time.deltaTime;
-            var state = animator.GetCurrentAnimatorStateInfo(0);
-            return (state.IsName(attackStateName) && state.normalizedTime >= 0.5f) || guard > Tuning.AttackMaxWait;
-        });
-
-        yield return HopOffset(disp, Vector3.zero, fx.lungeDuration, fx.lungeArc);   // 착지 복귀
-    }
-
-    // extraOffset을 a→b 포물선으로 보간 (arc = 추가 높이)
-    IEnumerator HopOffset(Vector3 a, Vector3 b, float duration, float arc)
-    {
-        if (_pivotActor == null) yield break;
-        float t = 0f;
-        while (t < 1f)
-        {
-            t += Time.deltaTime / Mathf.Max(duration, 0.01f);
-            float lin = Mathf.Clamp01(t);
-            Vector3 d = Vector3.Lerp(a, b, Mathf.SmoothStep(0f, 1f, lin));
-            d.y += arc * 4f * lin * (1f - lin);   // 포물선: 중간 지점 정점
-            _pivotActor.extraOffset = d;
-            yield return null;
-        }
-        _pivotActor.extraOffset = b;
-    }
+    public virtual IEnumerator AttackCoroutine() => _attack.Execute(attackStateName, castStateName);
 
     public void Hit(float fDamage)
     {
