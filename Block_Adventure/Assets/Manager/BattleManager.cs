@@ -89,7 +89,9 @@ public class BattleManager : MonoBehaviour
         //--- 2026-06-30 공격 예고(텔레그래프) — 인텐트 보고 대비할 틈. 너무 빨리 때리던 문제
         yield return new WaitForSeconds(monsterTelegraph);
 
-        player.animator.SetTrigger("hit");
+        // The pivot routine plays the player's dodge when the board tips.
+        if (currentMonster.CurrentIntent != MonsterIntent.Pivot && currentMonster.CurrentIntent != MonsterIntent.Mirror)
+            player.animator.SetTrigger("hit");
         yield return currentMonster.StartCoroutine(currentMonster.AttackCoroutine());
     }
 

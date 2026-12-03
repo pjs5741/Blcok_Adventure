@@ -12,6 +12,11 @@ public class BlockHoverTooltip : MonoBehaviour
     void Update()
     {
         if (grid == null || grid.data == null) return;
+        if (grid.IsPivotAnimating)
+        {
+            ClearIfShowing();
+            return;
+        }
         if (_cam == null) { _cam = Camera.main; if (_cam == null) return; }
 
         // UI 위(유물/카드 등)에 있으면 그쪽 툴팁에 양보
@@ -25,7 +30,7 @@ public class BlockHoverTooltip : MonoBehaviour
         int x = Mathf.RoundToInt(w.x);
         int y = Mathf.RoundToInt(w.y);
 
-        Transform cell = grid.IsValidIndex(x, y) ? grid.data.gridArray[x, y] : null;
+        Transform cell = grid.IsValidIndex(x, y) ? grid.VisibleCellAt(x, y) : null;
         // 은폐(블라인드) 등으로 숨겨진 블록(렌더러 꺼짐)은 툴팁도 안 뜨게 — 정보 누출 방지
         var sr = cell != null ? cell.GetComponent<SpriteRenderer>() : null;
         bool hidden = sr != null && !sr.enabled;

@@ -71,6 +71,13 @@ public static class MonsterRegistry
         },
     };
 
+    public static MonsterProfile GetMirrorGuardian() => new MonsterProfile
+    {
+        name = "거울 수호자", maxHp = 1600f, goldReward = 100, tint = Color.white,
+        mirrorGuardian = true, attackInterval = 1, rewardShapes = BossShapes, spawnYOffset = 1.5f,
+        intentPool = new[] { MonsterIntent.RowAttack }
+    };
+
     public static MonsterProfile GetForNode(NodeType type)
     {
         var pool = PoolFor(type);

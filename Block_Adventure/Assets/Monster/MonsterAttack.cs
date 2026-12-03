@@ -19,7 +19,11 @@ public sealed class MonsterAttack
         bool castIntent = IsCastIntent(_monster.CurrentIntent);
         AudioManager.PlayMonster(castIntent ? GameSound.MonsterCast : GameSound.MonsterAttack, _monster.gameObject.name);
 
-        if (_monster.CurrentIntent == MonsterIntent.Pivot)
+        if (_monster.CurrentIntent == MonsterIntent.Mirror)
+        {
+            yield return _monster.CastMirror(GameManager.Instance.blockGrid);
+        }
+        else if (_monster.CurrentIntent == MonsterIntent.Pivot)
         {
             yield return JumpStrike(attackStateName);
             GameManager.Instance.blockGrid.ApplyPivot(3);
@@ -28,14 +32,14 @@ public sealed class MonsterAttack
         {
             bool castPlayed = castIntent && AnimHelper.TriggerOrFallback(_animator, "castAttack", "basicAttack");
             if (!castIntent) _animator.SetTrigger("basicAttack");
-            yield return WaitForImpact(castPlayed ? castStateName : attackStateName);
+            yield return WaitForAttackProgress(castPlayed ? castStateName : attackStateName, 0.5f);
             ApplyIntent(GameManager.Instance.blockGrid);
         }
 
         // 판 변경/삼키기가 끝나기 전에 다음 패턴 예고를 덮어쓰지 않는다.
         yield return new WaitWhile(() => GameManager.Instance.blockGrid.IsBusy || _monster.IsAppearanceAnimating);
         // 협동의 다음 인텐트와 예고 칸은 서버 응답으로만 갱신한다.
-        if (!CoopSession.Active) _monster.PickIntent();
+        if (!CoopSession.Active && !_monster.IsDead) _monster.PickIntent();
     }
 
     void ApplyIntent(BlockGrid grid)
@@ -86,14 +90,14 @@ public sealed class MonsterAttack
         }
     }
 
-    IEnumerator WaitForImpact(string stateName)
+    IEnumerator WaitForAttackProgress(string stateName, float progress)
     {
         float elapsed = 0f;
         yield return new WaitUntil(() =>
         {
             elapsed += Time.deltaTime;
             var state = _animator.GetCurrentAnimatorStateInfo(0);
-            return (state.IsName(stateName) && state.normalizedTime >= 0.5f) || elapsed > Tuning.AttackMaxWait;
+            return (state.IsName(stateName) && state.normalizedTime >= progress) || elapsed > Tuning.AttackMaxWait;
         });
     }
 
@@ -111,9 +115,18 @@ public sealed class MonsterAttack
         }
 
         yield return HopOffset(Vector3.zero, offset, fx.lungeDuration, fx.lungeArc);
-        _animator.SetTrigger("basicAttack");
-        yield return WaitForImpact(attackStateName);
-        yield return HopOffset(offset, Vector3.zero, fx.lungeDuration, fx.lungeArc);
+        if (AnimHelper.TriggerOrFallback(_animator, "pivotKick", "basicAttack"))
+        {
+            yield return WaitForAttackProgress("Pivot_Kick", 0.5f);
+            AudioManager.Play(GameSound.MonsterHeavyHit, 0.7f);
+            if (CameraShake.Instance != null) CameraShake.Instance.TriggerShake(0.14f, 0.32f);
+            yield return WaitForAttackProgress("Pivot_Kick", 0.94f);
+        }
+        else
+        {
+            yield return WaitForAttackProgress(attackStateName, 0.84f);
+        }
+        yield return HopOffset(offset, Vector3.zero, fx.lungeDuration, 0f);
     }
 
     IEnumerator HopOffset(Vector3 from, Vector3 to, float duration, float arc)

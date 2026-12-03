@@ -93,7 +93,7 @@ public static class SaveSystem
         GameEvents.Reset();
         Run.stats = data.stats;
         Run.deck = data.deck;
-        Run.mapState = MapState.GenerateRandom(data.mapSeed);         // 시드로 맵 재현
+        Run.mapState = MapState.GenerateRandom(data.mapSeed, includeMirrorGuardian: true);
         Run.mapState.currentNodeId = data.currentNodeId;
         Run.mapState.completedNodeIds = new HashSet<int>(data.completedNodeIds ?? new List<int>());
         Run.lastResult = (RunResult)data.lastResult;

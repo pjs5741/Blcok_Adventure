@@ -7,6 +7,7 @@ public sealed class MapView
     const float MapZoom = 1.7f;
     static readonly Vector2 NodeSize = new Vector2(0.078125f, 0.138889f);
     Vector2 _extent;
+    float _verticalPositionScale;
 
     static Vector2 MapPosition(Vector2 position) =>
         new Vector2(position.x / UIScale.Reference.x, position.y / UIScale.Reference.y) * MapZoom;
@@ -14,11 +15,12 @@ public sealed class MapView
     Vector2 NodeAnchor(Vector2 position)
     {
         Vector2 point = MapPosition(position);
-        return Vector2.one * 0.5f + new Vector2(point.x / _extent.x, point.y / _extent.y);
+        return Vector2.one * 0.5f + new Vector2(point.x / _extent.x, point.y * _verticalPositionScale / _extent.y);
     }
 
     readonly RectTransform _panel;
     readonly System.Action<MapNode> _onNodeClicked;
+    readonly Dictionary<NodeType, Sprite> _nodeIcons = new Dictionary<NodeType, Sprite>();
     RectTransform _content;
 
     public MapView(RectTransform panel, System.Action<MapNode> onNodeClicked)
@@ -81,6 +83,12 @@ public sealed class MapView
 
         var scroll = _panel.GetComponent<ScrollRect>() ?? _panel.gameObject.AddComponent<ScrollRect>();
         if (_panel.GetComponent<RectMask2D>() == null) _panel.gameObject.AddComponent<RectMask2D>();
+        if (_panel.GetComponent<Graphic>() == null)
+        {
+            var dragSurface = _panel.gameObject.AddComponent<Image>();
+            dragSurface.color = Color.clear;
+            dragSurface.canvasRenderer.cullTransparentMesh = false;
+        }
 
         var go = UIBuilder.NewUI("MapContent", _panel, typeof(RectTransform));
         _content = (RectTransform)go.transform;
@@ -90,8 +98,12 @@ public sealed class MapView
             Vector2 position = MapPosition(node.uiPosition);
             max = Vector2.Max(max, new Vector2(Mathf.Abs(position.x), Mathf.Abs(position.y)));
         }
-        _extent = max * 2f + NodeSize + new Vector2(0.125f, 0.222222f);
         Vector2 viewport = _panel.anchorMax - _panel.anchorMin;
+        const float verticalPadding = 0.04f;
+        float verticalSpan = 2f * max.y;
+        _verticalPositionScale = Mathf.Clamp((viewport.y - NodeSize.y - verticalPadding) / Mathf.Max(verticalSpan, 0.01f), 0.8f, 1f);
+        _extent = new Vector2(2f * max.x + NodeSize.x + 0.125f,
+            Mathf.Max(viewport.y, verticalSpan * _verticalPositionScale + NodeSize.y + verticalPadding));
         Vector2 contentSize = new Vector2(_extent.x / Mathf.Max(viewport.x, 0.01f),
             _extent.y / Mathf.Max(viewport.y, 0.01f));
         UIBuilder.SetRect(_content, Vector2.one * 0.5f, contentSize, Vector2.one * 0.5f);
@@ -122,47 +134,52 @@ public sealed class MapView
         UIBuilder.SetRect(rt, NodeAnchor(node.uiPosition),
             new Vector2(NodeSize.x / _extent.x, NodeSize.y / _extent.y), Vector2.one * 0.5f);
 
-        go.GetComponent<Image>().color = GetNodeColor(node.type, isAvailable, isCompleted);
-
         Button btn = go.GetComponent<Button>();
         btn.interactable = isAvailable;
         if (isAvailable)
             btn.onClick.AddListener(() => _onNodeClicked(node));
 
-        CreateLabel(go.transform, GetNodeLabel(node.type));
-    }
-
-    void CreateLabel(Transform parent, string text)
-    {
-        GameObject labelGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
-        labelGo.transform.SetParent(parent, false);
-        Text label = labelGo.GetComponent<Text>();
-        label.text = text;
-        label.alignment = TextAnchor.MiddleCenter;
-        label.fontSize = 40;
-        label.horizontalOverflow = HorizontalWrapMode.Overflow;
-        label.color = Color.white;
-        label.font = UIFont.Regular;
-        UIBuilder.Stretch(label.rectTransform);
-        labelGo.AddComponent<SingleLineLabel>();
-    }
-
-    Color GetNodeColor(NodeType type, bool available, bool completed)
-    {
-        if (completed) return new Color(0.3f, 0.3f, 0.3f, 1f);
-        if (!available) return new Color(0.4f, 0.4f, 0.4f, 0.7f);
-
-        switch (type)
+        if (!_nodeIcons.TryGetValue(node.type, out Sprite sprite))
         {
-            case NodeType.Start: return new Color(0.8f, 0.8f, 0.8f);
-            case NodeType.Battle: return new Color(0.7f, 0.3f, 0.3f);
-            case NodeType.Elite: return new Color(0.5f, 0.1f, 0.6f);
-            case NodeType.Shop: return new Color(0.85f, 0.7f, 0.2f);
-            case NodeType.Boss: return new Color(0.3f, 0.05f, 0.05f);
-            case NodeType.Rest: return new Color(0.3f, 0.6f, 0.4f);
-            case NodeType.Event: return new Color(0.25f, 0.5f, 0.7f);
-            default: return Color.white;
+            sprite = Resources.Load<Sprite>($"MapNodes/{node.type}");
+            _nodeIcons.Add(node.type, sprite);
         }
+
+        var hitArea = go.GetComponent<Image>();
+        hitArea.color = sprite != null ? Color.clear : new Color(0.12f, 0.16f, 0.2f, 0.95f);
+        hitArea.canvasRenderer.cullTransparentMesh = false;
+
+        Color labelColor = isAvailable ? new Color(1f, 0.88f, 0.56f)
+            : isCompleted ? new Color(0.66f, 0.72f, 0.76f) : new Color(0.83f, 0.87f, 0.92f);
+        var label = UIBuilder.Text(rt, "Label", node.mirrorGuardian ? "거울 보스" : GetNodeLabel(node.type), 29, labelColor, TextAnchor.MiddleCenter);
+        label.raycastTarget = false;
+        label.horizontalOverflow = HorizontalWrapMode.Overflow;
+        label.gameObject.AddComponent<Shadow>().effectColor = new Color(0.02f, 0.03f, 0.05f, 1f);
+        if (sprite != null)
+        {
+            Color tint = isAvailable ? Color.white
+                : isCompleted ? new Color(0.48f, 0.54f, 0.60f) : new Color(0.70f, 0.74f, 0.80f);
+            var icon = UIBuilder.Image(rt, "Icon", tint);
+            icon.transform.SetAsFirstSibling();
+            icon.sprite = sprite;
+            icon.preserveAspect = true;
+            icon.raycastTarget = false;
+            UIBuilder.SetAnchors(icon.rectTransform, new Vector2(0.06f, 0.23f), new Vector2(0.94f, 0.98f));
+            if (isAvailable)
+            {
+                var outline = icon.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color(1f, 0.73f, 0.3f, 0.72f);
+                outline.effectDistance = new Vector2(2f, 2f);
+            }
+
+            btn.targetGraphic = icon;
+            var colors = btn.colors;
+            colors.highlightedColor = new Color(1f, 0.94f, 0.75f);
+            colors.disabledColor = Color.white;
+            btn.colors = colors;
+            UIBuilder.SetAnchors(label.rectTransform, Vector2.zero, new Vector2(1f, 0.23f));
+        }
+        label.gameObject.AddComponent<SingleLineLabel>().maxFontSize = 29;
     }
 
     string GetNodeLabel(NodeType type)

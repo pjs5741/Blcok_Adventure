@@ -37,10 +37,10 @@ public class MapState
     // 2026-06-26 고정 9노드 대신 사용. 시드 기반이라 데일리 시드/리더보드에 재활용 가능
     public static MapState GenerateRandom()
     {
-        return GenerateRandom(System.Environment.TickCount);
+        return GenerateRandom(System.Environment.TickCount, includeMirrorGuardian: true);
     }
 
-    public static MapState GenerateRandom(int seed)
+    public static MapState GenerateRandom(int seed, bool includeMirrorGuardian = false)
     {
         var rng = new System.Random(seed);
         var s = new MapState();
@@ -88,6 +88,23 @@ public class MapState
 
         // 4) 노드 타입 배정
         AssignTypes(s, layerNodeIds, rng, bossLayer);
+
+        if (includeMirrorGuardian)
+        {
+            var boss = s.GetNode(layerNodeIds[bossLayer][0]);
+            boss.nextNodeIds.Add(nextId);
+            s.nodes.Add(new MapNode
+            {
+                id = nextId, type = NodeType.Rest, layer = bossLayer + 1,
+                uiPosition = boss.uiPosition + Vector2.right * xSpacing,
+                nextNodeIds = new List<int> { nextId + 1 }
+            });
+            s.nodes.Add(new MapNode
+            {
+                id = nextId + 1, type = NodeType.Boss, layer = bossLayer + 2, mirrorGuardian = true,
+                uiPosition = boss.uiPosition + Vector2.right * (2f * xSpacing)
+            });
+        }
 
         return s;
     }

@@ -36,6 +36,7 @@ namespace BlockAdventure.Tests
             var manager = Object.FindFirstObjectByType<GameManager>(FindObjectsInactive.Include);
             GameManager.Instance = manager;
             manager.blockGrid = _grid;
+            manager.battleManager.player = _player;
             _grid.spawner = null;
             _monster.SetProfile(MonsterRegistry.GetForNode(NodeType.Boss, 1));
             _monster.Init();
@@ -44,6 +45,10 @@ namespace BlockAdventure.Tests
             var shown = (HashSet<string>)typeof(ContextTutorial)
                 .GetField("_shownThisRun", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
             shown.Add("pivot");
+            shown.Add("gray");
+            shown.Add("lineclear");
+            shown.Add("match");
+            shown.Add("mirror");
             PopulateBoard();
             SceneBackdrop.CreateBattle();
             yield return null;
@@ -65,12 +70,12 @@ namespace BlockAdventure.Tests
             Vector3 monsterHome = _monster.transform.position;
             float bossGap = monsterHome.x - (_grid.data.width - 1);
             float cameraSize = _camera.orthographicSize;
-            Transform[,] original = (Transform[,])_grid.data.gridArray.Clone();
             AssertBoardFrame();
             Capture("before");
 
             for (int cycle = 0; cycle < 2; cycle++)
             {
+                var original = (Transform[,])_grid.data.gridArray.Clone();
                 _grid.ApplyPivot(1);
                 yield return WaitForPivot();
                 yield return new WaitForSecondsRealtime(FxTuning.I.pivotLandShakeDuration + 0.1f);
@@ -83,6 +88,13 @@ namespace BlockAdventure.Tests
                 AssertBossVisible();
                 AssertCellsMatchData();
                 AssertBoardFrame();
+                var rotated = (Transform[,])_grid.data.gridArray.Clone();
+                int spread = AssertPivotFlow(original, rotated);
+                if (cycle == 0)
+                {
+                    Assert.That(spread, Is.GreaterThan(0), "a grain should roll diagonally when it finds support");
+                    Assert.That(rotated[16, 0], Is.SameAs(original[4, 4]), "the exposed left tip should fall to the floor");
+                }
                 Capture("rotated-" + cycle);
 
                 typeof(BlockGrid).GetMethod("TickPivot", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(_grid, null);
@@ -98,14 +110,83 @@ namespace BlockAdventure.Tests
                 Assert.That(_grid.data.width, Is.EqualTo(11));
                 Assert.That(_grid.data.height, Is.EqualTo(21));
                 Assert.That(_camera.orthographicSize, Is.EqualTo(cameraSize).Within(0.002f), "restored camera zoom");
-                for (int x = 0; x < 11; x++)
-                    for (int y = 0; y < 21; y++) Assert.That(_grid.data.gridArray[x, y], Is.SameAs(original[x, y]));
+                AssertPivotFlow(rotated, _grid.data.gridArray, ccw: false);
                 AssertCellsMatchData();
                 AssertBoardFrame();
                 Capture("restored-" + cycle);
             }
             if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("BLOCK_BOARD_PREVIEW")))
                 yield return CaptureFirstMatchHelp();
+        }
+
+        static int AssertPivotFlow(Transform[,] original, Transform[,] rotated, bool ccw = true)
+        {
+            var homes = new Dictionary<Transform, Vector2Int>();
+            for (int x = 0; x < original.GetLength(0); x++)
+                for (int y = 0; y < original.GetLength(1); y++)
+                    if (original[x, y] != null) homes.Add(original[x, y], new Vector2Int(x, y));
+
+            int spread = 0;
+            for (int x = 0; x < rotated.GetLength(0); x++)
+            {
+                for (int y = 0; y < rotated.GetLength(1); y++)
+                {
+                    var block = rotated[x, y];
+                    if (block == null) continue;
+                    Assert.That(homes.TryGetValue(block, out var home), Is.True, "every rotated block must be unique and come from the original board");
+                    homes.Remove(block);
+                    int startX = ccw ? rotated.GetLength(0) - 1 - home.y : home.y;
+                    int startY = ccw ? home.x : rotated.GetLength(1) - 1 - home.x;
+                    int sideways = Mathf.Abs(x - startX);
+                    Assert.That(y, Is.LessThanOrEqualTo(startY), "flow never moves a block up");
+                    Assert.That(sideways, Is.LessThanOrEqualTo(startY - y), "each diagonal step must also descend one cell");
+                    if (sideways > 0)
+                        spread++;
+
+                    if (y == 0) continue;
+                    Assert.That(rotated[x, y - 1], Is.Not.Null, "settled blocks have support below");
+                    if (x > 0 && rotated[x - 1, y] == null)
+                        Assert.That(rotated[x - 1, y - 1], Is.Not.Null, "no open diagonal to the left");
+                    if (x + 1 < rotated.GetLength(0) && rotated[x + 1, y] == null)
+                        Assert.That(rotated[x + 1, y - 1], Is.Not.Null, "no open diagonal to the right");
+                }
+            }
+            Assert.That(homes, Is.Empty, "pivot must preserve all blocks");
+            return spread;
+        }
+
+        [UnityTest]
+        public IEnumerator PivotResolvesLineOnTipAndColorMatchOnReturn()
+        {
+            foreach (var cell in _grid.data.gridArray)
+                if (cell != null) Object.Destroy(cell.gameObject);
+            _grid.data.gridArray = new Transform[11, 21];
+            _player.stats.matchThreshold = 15;
+
+            for (int y = 0; y < 21; y++) PutColoredCell(y % 2, y, y % 2 + 1);
+            float hpBeforeLine = _monster.CurrentHp;
+            _grid.ApplyPivot(1);
+            yield return WaitForPivot();
+            Assert.That(_grid.comboCount, Is.EqualTo(1), "the falling blocks completed a line");
+            Assert.That(_monster.CurrentHp, Is.LessThan(hpBeforeLine), "the automatic line should damage the boss");
+            foreach (var cell in _grid.data.gridArray) Assert.That(cell, Is.Null);
+
+            for (int x = 0; x < 5; x++)
+                for (int y = 5; y <= 9; y += 2)
+                    PutColoredCell(20 - y, x, 1);
+            typeof(BlockGrid).GetMethod("TickPivot", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(_grid, null);
+            yield return WaitForPivot();
+            Assert.That(_grid.comboCount, Is.EqualTo(1), "the falling blocks connected three groups of the same color");
+            foreach (var cell in _grid.data.gridArray) Assert.That(cell, Is.Null);
+        }
+
+        void PutColoredCell(int x, int y, int color)
+        {
+            var cell = new GameObject($"MatchCell_{x}_{y}", typeof(SpriteRenderer), typeof(BlockColor));
+            cell.transform.SetParent(_grid.transform, false);
+            cell.transform.position = new Vector3(x, y, 0);
+            cell.GetComponent<BlockColor>().SetColorInfo(color, BlockColors.Get(color));
+            _grid.data.gridArray[x, y] = cell.transform;
         }
 
         void AssertBoardFrame()

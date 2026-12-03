@@ -43,7 +43,7 @@ public class FxTuning : ScriptableObject
     public float lungeDuration = 0.45f;                       // 점프 편도 시간
     public float lungeArc = 3.5f;                             // 점프 포물선 추가 높이
     //--- 2026-07-10 몸이 판에 깊게 파고들던 문제 → 모서리 바깥에서 때리는 느낌으로 오프셋 확대
-    public Vector2 lungeTargetOffset = new Vector2(6f, 2f);   // 그리드 우상단 모서리 기준 타격 지점 오프셋(몬스터 중심)
+    public Vector2 lungeTargetOffset = new Vector2(6f, 0f);   // 그리드 우상단 모서리 기준 타격 지점 오프셋(몬스터 중심)
 
     [Header("플레이어 회피 점프 (피벗 때)")]
     public Vector2 dodgeOffset = new Vector2(-2.5f, 0f);   // 뒤로 점프 착지 변위

@@ -12,6 +12,7 @@ public class Background : MonoBehaviour
 
     bool _initialFitComplete;
     Transform _frame;
+    Transform _parentBeforePivot;
     readonly SpriteRenderer[] _frameEdges = new SpriteRenderer[8];
     Sprite _frameSprite;
 
@@ -64,16 +65,15 @@ public class Background : MonoBehaviour
     {
         if (targetGrid == null) return;
         FitFrame();
-        _frame.SetParent(pivot, true);
+        _parentBeforePivot = transform.parent;
+        transform.SetParent(pivot, true);
     }
 
     public void EndFramePivot()
     {
         if (_frame == null) return;
-        _frame.SetParent(transform, false);
-        _frame.localPosition = Vector3.zero;
-        _frame.localRotation = Quaternion.identity;
-        _frame.localScale = Vector3.one;
+        transform.SetParent(_parentBeforePivot, false);
+        transform.localRotation = Quaternion.identity;
     }
 
     void OnDestroy()

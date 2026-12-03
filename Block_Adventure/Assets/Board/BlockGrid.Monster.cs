@@ -67,6 +67,7 @@ public partial class BlockGrid
     //--- 2026-06-24 [몬스터 패턴] 은폐: N턴 동안 쌓인 블록을 안 보이게. 안경 유물로 무효.
     private int _blindTurns = 0;
     public bool IsBlind => _blindTurns > 0;
+    public int BlindTurnsRemaining => _blindTurns;
 
     void OnEnable()
     {
@@ -75,6 +76,7 @@ public partial class BlockGrid
     }
     void OnDisable()
     {
+        SetMirror(false);
         GameEvents.OnTurnStart -= TickBlind; GameEvents.OnTurnStart -= TickPivot;
         GameEvents.OnTurnStart -= TickFreeze; GameEvents.OnTurnStart -= TickTimeBombs;
     }
@@ -488,7 +490,7 @@ public partial class BlockGrid
     private float pivotDuration => FxTuning.I.pivotDuration;   // 판 90도 회전 시간
 
     //--- 2026-07-09 A안 연출로 개편: ① 예고 삐걱 흔들림 → ② 가속(EaseIn) 넘어짐 → ③ 착지 쿵(셰이크+스쿼시).
-    // 배경은 더 이상 PivotRoot에 안 붙임(고정점 호 궤적으로 도는 위화감 제거) — 카메라만 보간.
+    // 전투 배경은 고정하고 보드 바탕과 프레임만 블록과 함께 회전시킨다.
     // 시작 전 CancelBlockMoves()로 진행 중 낙하 보간 강제 완료(회전 중 블록 튀는 프레임 방지).
     // 전체 블록을 임시 부모(모서리축)에 묶어 90도 회전 보간 + 카메라가 판을 따라감. 끝나면 데이터 회전 확정 후 새 중심으로 재정렬.
     IEnumerator PivotRoutine(bool ccw)
@@ -517,13 +519,7 @@ public partial class BlockGrid
             for (int y = 0; y < data.height; y++)
                 if (data.gridArray[x, y] != null) data.gridArray[x, y].SetParent(root.transform);
 
-        //--- 2026-07-09 배경 회전 동참 폐기(호 궤적 위화감) → 카메라 보간만
-        // var bgComp = FindFirstObjectByType<Background>();
-        // Transform bgT = bgComp != null ? bgComp.transform : null;
-        // Transform bgParent = bgT != null ? bgT.parent : null;
-        // if (bgT != null) bgT.SetParent(root.transform);
         var bgComp = FindFirstObjectByType<Background>();
-        if (bgComp != null) bgComp.BeginFramePivot(root.transform);
 
         float eAng = ccw ? 90f : -90f;
 
@@ -537,6 +533,7 @@ public partial class BlockGrid
         float cameraSizeStart = cam != null ? cam.orthographicSize : 0f;
         float cameraSizeEnd = cam != null && bgComp != null
             ? bgComp.CameraSizeForBoard(data.height, data.width, cam) : cameraSizeStart;
+        if (bgComp != null) bgComp.BeginFramePivot(root.transform);
 
         // ① 예고: 삐걱 흔들림 (넘어질 때만 — 원복은 예고 없이 부드럽게 일어남)
         var fx = FxTuning.I;
@@ -580,13 +577,8 @@ public partial class BlockGrid
                 c.rotation = Quaternion.identity;
             }
 
-        //--- 2026-07-09 배경 복원 불필요(회전 안 시킴)
-        // if (bgT != null) { bgT.SetParent(bgParent); bgT.rotation = Quaternion.identity; }
         if (bgComp != null) bgComp.EndFramePivot();
         Destroy(root);
-
-        //--- 2026-06-25 회전 배치 유지 (중력 적용 안 함)
-        // ApplyGravity();
 
         // 배경/카메라 최종 정렬 (camEnd와 동일 위치라 점프 없음)
         if (bgComp != null) bgComp.ResizeAndReposition();
@@ -600,14 +592,70 @@ public partial class BlockGrid
             if (CameraShake.Instance != null)
                 CameraShake.Instance.TriggerShake(fx.pivotLandShakeDuration, fx.pivotLandShakeStrength);
             yield return LandBounce();
+        }
+        yield return FlowAfterPivot();
+        yield return ResolveMatches();
 
+        if (ccw)
+        {
             //--- 2026-07-09 컨텍스트 튜토리얼: 첫 판 회전 (연출 다 끝난 뒤 — 회전 중 멈추면 이상함)
             ContextTutorial.Show("pivot", new Vector3((data.width - 1) / 2f, (data.height - 1) / 2f, 0f),
                 Mathf.Max(data.width, data.height) * 0.45f, "판 회전!",
-                "몬스터가 판을 90도 넘어뜨렸어요!\n몇 턴이 지나면 판이 다시 일어납니다.");
+                "판이 넘어질 때와 다시 설 때 블록이 굴러떨어집니다.\n낙하가 끝나면 완성된 줄과 색 매칭이 터집니다.");
         }
 
         _pivotAnimating = false;
+    }
+
+    IEnumerator FlowAfterPivot()
+    {
+        var moves = new List<(Transform block, Vector3 from, Vector3 to)>();
+        for (int step = 0; ; step++)
+        {
+            moves.Clear();
+            // Visit the lower rows first so each block moves at most once per step.
+            for (int y = 1; y < data.height; y++)
+            {
+                for (int x = 0; x < data.width; x++)
+                {
+                    Transform block = data.gridArray[x, y];
+                    if (block == null) continue;
+
+                    var from = new Vector2Int(x, y);
+                    Vector2Int to = PivotSandStep(from);
+                    if (to == from) continue;
+
+                    data.gridArray[x, y] = null;
+                    data.gridArray[to.x, to.y] = block;
+                    moves.Add((block, new Vector3(x, y, 0), new Vector3(to.x, to.y, 0)));
+                }
+            }
+
+            if (moves.Count == 0) yield break;
+            float duration = Mathf.Max(0.085f, 0.16f - step * 0.015f);
+            for (float elapsed = 0f; elapsed < duration; elapsed += Time.deltaTime)
+            {
+                float progress = elapsed / duration;
+                foreach (var move in moves)
+                    move.block.position = Vector3.Lerp(move.from, move.to, progress);
+                yield return null;
+            }
+            foreach (var move in moves) move.block.position = move.to;
+        }
+    }
+
+    Vector2Int PivotSandStep(Vector2Int cell)
+    {
+        int below = cell.y - 1;
+        if (data.gridArray[cell.x, below] == null) return new Vector2Int(cell.x, below);
+
+        for (int direction = -1; direction <= 1; direction += 2)
+        {
+            int side = cell.x + direction;
+            if (IsValidIndex(side, cell.y) && data.gridArray[side, cell.y] == null && data.gridArray[side, below] == null)
+                return new Vector2Int(side, below);
+        }
+        return cell;
     }
 
     //--- 2026-07-09 착지 스쿼시: 그리드 전체(원점=바닥 기준)를 세로로 살짝 눌렀다 복원 — "쿵" 무게감

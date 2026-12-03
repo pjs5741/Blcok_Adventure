@@ -113,6 +113,11 @@ public class GameManager : MonoBehaviour
         {
             yield return StartCoroutine(PlayerTurnPhase());
             if (IsTerminated()) break;
+            if (!CoopSession.Active && MonsterIsDead())
+            {
+                yield return StartCoroutine(DeadPhase());
+                break;
+            }
 
             yield return StartCoroutine(CalculatePhase());
             if (IsTerminated()) break;
@@ -140,6 +145,11 @@ public class GameManager : MonoBehaviour
             if (IsTerminated()) break;
 
             if (_coop != null && _coop.Ended) break;
+            if (!CoopSession.Active && MonsterIsDead())
+            {
+                yield return StartCoroutine(DeadPhase());
+                break;
+            }
 
             yield return StartCoroutine(GameOverCheckPhase());
         }
@@ -159,6 +169,7 @@ public class GameManager : MonoBehaviour
 
         // 그리드 변형 중에는 블록의 위치와 크기가 달라지므로 스폰을 미룬다.
         yield return new WaitUntil(() => blockGrid == null || !blockGrid.IsBusy);
+        if (!CoopSession.Active && MonsterIsDead()) yield break;
 
         spawner.SpawnBlock();
 
@@ -242,7 +253,7 @@ public class GameManager : MonoBehaviour
 
         // 보스 처치면 라운드 클리어
         var currentNode = Run.mapState?.GetNode(Run.mapState.currentNodeId);
-        if (currentNode != null && currentNode.type == NodeType.Boss)
+        if (currentNode != null && currentNode.type == NodeType.Boss && currentNode.nextNodeIds.Count == 0)
         {
             Run.lastResult = RunResult.Victory;
             SceneManager.LoadScene("EndScene");

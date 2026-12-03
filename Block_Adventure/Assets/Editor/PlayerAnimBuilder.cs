@@ -51,11 +51,24 @@ public static class PlayerAnimBuilder
 
         var sm = controller.layers[0].stateMachine;
         var states = new Dictionary<string, AnimatorState>();
+        var idleSprites = LoadSprites($"{Dir}/player_idle.png");
+        var attackSprites = LoadSprites($"{Dir}/player_attack.png");
 
         foreach (var d in Defs)
         {
             var sprites = LoadSprites($"{Dir}/{d.file}.png");
             if (sprites.Length == 0) { Debug.LogError($"스프라이트 없음: {d.file}"); continue; }
+            if (!d.loop && idleSprites.Length > 0)
+            {
+                Sprite recovery = d.file switch
+                {
+                    "player_attack" or "player_heavy" when attackSprites.Length > 1 => attackSprites[1],
+                    "player_jump" when sprites.Length > 2 => sprites[2],
+                    "player_hit" when sprites.Length > 1 => sprites[1],
+                    _ => idleSprites[0]
+                };
+                sprites = sprites.Concat(new[] { recovery, idleSprites[0] }).ToArray();
+            }
 
             var clipPath = $"{Dir}/{d.file}.anim";
             AssetDatabase.DeleteAsset(clipPath);

@@ -49,20 +49,24 @@ public partial class BlockGrid
     {
         yield return new WaitForSeconds(0.05f);
 
-        bool hasEvent = false;
-        comboCount = 0;
-        currentDamageMultiplier = 1f;
         CoopLastAttackDmg = 0f;   //--- 2026-07-06 협동: 이번 턴 공격 데미지 누적(연출은 resolve에서)
 
         // 락 직후 폭탄 자동 폭발 (반경1 AoE) — 줄/색매칭 검사 전에 먼저 처리
         yield return StartCoroutine(ExplodeBombs());
+        yield return ResolveMatches();
+    }
 
+    IEnumerator ResolveMatches()
+    {
+        bool hasEvent;
+        comboCount = 0;
+        currentDamageMultiplier = 1f;
         do
         {
             hasEvent = false;
 
             HashSet<Transform> lineBlocks = GetLineClearBlocks();
-            HashSet<Transform> matchBlocks = GetColorMatchBlocks();
+            HashSet<Transform> matchBlocks = GetColorMatchBlocks(data.gridArray);
 
             HashSet<Transform> allToDestroy = new HashSet<Transform>(lineBlocks);
             allToDestroy.UnionWith(matchBlocks);
@@ -78,6 +82,8 @@ public partial class BlockGrid
 
                 for (int y = 0; y < data.height; ++y)
                     if (IsLineClearable(y)) ctx.lineClearCount++;
+                if (IsMirrored && ctx.lineClearCount > 0)
+                    GameManager.Instance?.battleManager?.currentMonster?.RegisterMirrorLines(ctx.lineClearCount);
 
                 ctx.lineMultiplier = GetLineMultiplier(ctx.lineClearCount);
                 ctx.isDoubleHit = (lineBlocks.Count > 0 && matchBlocks.Count > 0);
@@ -151,18 +157,17 @@ public partial class BlockGrid
                         "컬러 블록이 섞인 가로 한 줄을 꽉 채우면\n회색 블록까지 함께 지워집니다.\n회색 블록만 가득 찬 줄은 사라지지 않습니다.");
                 }
 
-                foreach (Transform t in allToDestroy)
+                for (int y = 0; y < data.height; y++)
                 {
-                    if (t == null) continue;
+                    for (int x = 0; x < data.width; x++)
+                    {
+                        Transform block = data.gridArray[x, y];
+                        if (block == null || !allToDestroy.Contains(block)) continue;
 
-                    if (GetColorID(t) == GoldBlockID) Run.stats.gold += GoldBlockValue;   // 금 블럭 파괴 → 골드
-
-                    int tx = Mathf.RoundToInt(t.position.x);
-                    int ty = Mathf.RoundToInt(t.position.y);
-                    if (IsValidIndex(tx, ty) && data.gridArray[tx, ty] == t)
-                        data.gridArray[tx, ty] = null;
-
-                    StartCoroutine(AnimateAndDestroy(t));
+                        if (GetColorID(block) == GoldBlockID) Run.stats.gold += GoldBlockValue;
+                        data.gridArray[x, y] = null;
+                        StartCoroutine(AnimateAndDestroy(block));
+                    }
                 }
 
                 //--- 2026-07-09 TriggerShake(duration, magnitude) 시그니처인데 (강도, 시간) 순서로 넘기던 버그 수정
@@ -196,42 +201,18 @@ public partial class BlockGrid
     {
         while (true)
         {
-            HashSet<Transform> bombs = new HashSet<Transform>();
-            for (int x = 0; x < data.width; x++)
-                for (int y = 0; y < data.height; y++)
-                {
-                    Transform cell = data.gridArray[x, y];
-                    if (cell != null && GetColorID(cell) == 5) bombs.Add(cell);
-                }
+            var blastCells = GetBombBlastCells(data.gridArray, out int bombCount);
+            if (bombCount == 0) yield break;
 
-            if (bombs.Count == 0) yield break;
-
-            HashSet<Transform> toDestroy = new HashSet<Transform>();
-            foreach (Transform b in bombs)
-            {
-                int bx = Mathf.RoundToInt(b.position.x);
-                int by = Mathf.RoundToInt(b.position.y);
-                for (int dx = -1; dx <= 1; dx++)
-                    for (int dy = -1; dy <= 1; dy++)
-                    {
-                        int nx = bx + dx, ny = by + dy;
-                        if (!IsValidIndex(nx, ny)) continue;
-                        if (data.gridArray[nx, ny] != null) toDestroy.Add(data.gridArray[nx, ny]);
-                    }
-            }
-
-            Debug.Log($"💣 폭탄 {bombs.Count}개 자동 폭발 → {toDestroy.Count}칸 파괴");
+            Debug.Log($"💣 폭탄 {bombCount}개 자동 폭발 → {blastCells.Count}칸 파괴");
             AudioManager.Play(GameSound.Bomb);
 
-            foreach (Transform t in toDestroy)
+            foreach (Vector2Int cell in blastCells)
             {
-                if (t == null) continue;
-                if (GetColorID(t) == GoldBlockID) Run.stats.gold += GoldBlockValue;   // 금 블럭 폭탄 파괴 → 골드
-                int tx = Mathf.RoundToInt(t.position.x);
-                int ty = Mathf.RoundToInt(t.position.y);
-                if (IsValidIndex(tx, ty) && data.gridArray[tx, ty] == t)
-                    data.gridArray[tx, ty] = null;
-                StartCoroutine(AnimateAndDestroy(t));
+                Transform block = data.gridArray[cell.x, cell.y];
+                if (GetColorID(block) == GoldBlockID) Run.stats.gold += GoldBlockValue;
+                data.gridArray[cell.x, cell.y] = null;
+                StartCoroutine(AnimateAndDestroy(block));
             }
 
             if (CameraShake.Instance != null) CameraShake.Instance.TriggerShake(Tuning.BlockDestroyShakeDuration, Tuning.BlockDestroyShakeStrength);
@@ -239,6 +220,26 @@ public partial class BlockGrid
 
             // 폭탄 폭발은 중력 미적용 — 터진 자리는 빈칸으로 유지 (줄 클리어와 동일 정책)
         }
+    }
+
+    HashSet<Vector2Int> GetBombBlastCells(Transform[,] cells, out int bombCount)
+    {
+        var blast = new HashSet<Vector2Int>();
+        bombCount = 0;
+        int width = cells.GetLength(0), height = cells.GetLength(1);
+        for (int x = 0; x < width; x++)
+        {
+            for (int y = 0; y < height; y++)
+            {
+                Transform block = cells[x, y];
+                if (block == null || GetColorID(block) != 5) continue;
+                bombCount++;
+                for (int bx = Mathf.Max(0, x - 1); bx <= Mathf.Min(width - 1, x + 1); bx++)
+                    for (int by = Mathf.Max(0, y - 1); by <= Mathf.Min(height - 1, y + 1); by++)
+                        if (cells[bx, by] != null) blast.Add(new Vector2Int(bx, by));
+            }
+        }
+        return blast;
     }
 
     static void AddCount(Dictionary<int, int> dict, int key)
@@ -283,46 +284,46 @@ public partial class BlockGrid
         return targetBlocks;
     }
 
-    HashSet<Transform> GetColorMatchBlocks()
+    static readonly Vector2Int[] MatchDirections = { Vector2Int.up, Vector2Int.down, Vector2Int.left, Vector2Int.right };
+
+    HashSet<Transform> GetColorMatchBlocks(Transform[,] cells)
     {
-        bool[,] visited = new bool[data.width, data.height];
+        int width = cells.GetLength(0), height = cells.GetLength(1);
+        bool[,] visited = new bool[width, height];
         HashSet<Transform> targetBlocks = new HashSet<Transform>();
 
-        int[] dx = { 0, 0, -1, 1 };
-        int[] dy = { 1, -1, 0, 0 };
-
-        for (int x = 0; x < data.width; ++x)
+        for (int x = 0; x < width; ++x)
         {
-            for (int y = 0; y < data.height; ++y)
+            for (int y = 0; y < height; ++y)
             {
-                if (data.gridArray[x, y] == null || visited[x, y]) continue;
+                if (cells[x, y] == null || visited[x, y]) continue;
 
-                int startColor = GetColorID(data.gridArray[x, y]);
+                int startColor = GetColorID(cells[x, y]);
                 if (startColor == 0 || startColor == 99 || startColor == GoldBlockID || startColor == TimeBombID) continue;   // 금·시한폭탄은 색매칭 X
-                if (IsFrozenBlock(data.gridArray[x, y])) continue;   //--- 2026-07-09 빙결 블록은 매칭 시작점 불가
+                if (IsFrozenBlock(cells[x, y])) continue;   //--- 2026-07-09 빙결 블록은 매칭 시작점 불가
 
                 List<Transform> currentGroup = new List<Transform>();
                 Queue<Vector2Int> queue = new Queue<Vector2Int>();
 
                 queue.Enqueue(new Vector2Int(x, y));
                 visited[x, y] = true;
-                currentGroup.Add(data.gridArray[x, y]);
+                currentGroup.Add(cells[x, y]);
 
                 while (queue.Count > 0)
                 {
                     Vector2Int current = queue.Dequeue();
-                    for (int i = 0; i < 4; i++)
+                    foreach (Vector2Int direction in MatchDirections)
                     {
-                        int nx = current.x + dx[i];
-                        int ny = current.y + dy[i];
-                        if (!IsValidIndex(nx, ny)) continue;
-                        if (visited[nx, ny] || data.gridArray[nx, ny] == null) continue;
-                        if (GetColorID(data.gridArray[nx, ny]) != startColor) continue;
-                        if (IsFrozenBlock(data.gridArray[nx, ny])) continue;   //--- 2026-07-09 빙결 블록은 매칭 연결 불가(줄클리어로만 제거)
+                        int nx = current.x + direction.x;
+                        int ny = current.y + direction.y;
+                        if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+                        if (visited[nx, ny] || cells[nx, ny] == null) continue;
+                        if (GetColorID(cells[nx, ny]) != startColor) continue;
+                        if (IsFrozenBlock(cells[nx, ny])) continue;   //--- 2026-07-09 빙결 블록은 매칭 연결 불가(줄클리어로만 제거)
 
                         visited[nx, ny] = true;
                         queue.Enqueue(new Vector2Int(nx, ny));
-                        currentGroup.Add(data.gridArray[nx, ny]);
+                        currentGroup.Add(cells[nx, ny]);
                     }
                 }
 

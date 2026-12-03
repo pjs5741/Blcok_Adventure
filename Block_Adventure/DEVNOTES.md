@@ -123,6 +123,9 @@ sequenceDiagram
 - **시드 동기**: 몹 프로필은 시드로 양쪽 동일 스폰(`MonsterRegistry.GetForNode(type, seed)`).
 - **⚠️ C#/Java `Random` 시퀀스 다름**: 서버가 시드로 같은 몹을 재현 못 함 → **클라(방장)가 고른 몹의 인텐트 풀을 서버로 전송**(`mapSelect.intentPool`), 서버는 그 풀로 솔로와 동일 규칙(쿨다운/가중치) 선택. → **MonsterRegistry가 단일 소스**(서버에 풀 데이터 중복 없음).
 - **실시간 그리드 전송**: 최대 5회/초로 체크하되 **직전과 달라졌을 때만** 전송(가만있으면 0회) → 파트너 미니뷰.
+- **전투 채팅**은 화면 오른쪽 아래 버튼이나 Enter로 연다. Enter 또는 전송 버튼으로 보내고 Esc로 닫는다. 기존 방 채팅 메시지를 재사용하고 전투 화면에서는 최근 30개를 표시한다. 채팅을 열었을 때 로컬 블록 조작은 잠기며 협동 턴 처리는 계속된다.
+- **전투 채팅의 WebGL 입력**은 브라우저 텍스트 필드로 연결했다. 한글 조합 중 Enter는 조합 확정에 쓰고, 다음 Enter나 전송 버튼으로 메시지를 보낸다. 로비의 기존 Unity 입력창은 별도다.
+- 로컬 서버와 Unity 클라이언트 두 개로 전투 중 한글 채팅 송수신과 입력 잠금 해제를 검증했다. 기존 협동 14개 시나리오의 60개 턴 기록이 양쪽에서 일치했다. WebGL 브리지는 조합·전송·취소 이벤트를 별도로 시험했으며, Unity WebGL 빌드에서의 확인은 남았다.
 - **협동 제외**: `Pivot`(판 회전) — 그리드 가로/세로가 바뀌면 파트너 미니뷰(고정 크기)가 깨짐. 그래서 클라가 풀 전송 시 Pivot 제외.
 - **데드 파리티**: 서버 사망 확정 시 `Monster.EnsureDead()`로 로컬 데스모션 보장, 로컬 사망 시 다음 스폰 막고 `battleEnd` 대기(솔로 DeadPhase와 동일 취지).
 
@@ -149,10 +152,138 @@ sequenceDiagram
 - 설정창을 열면 싱글은 `timeScale=0`, 협동은 서버 타임아웃 때문에 시간을 유지하고 `GameSettingsUI.IsOpen`으로 로컬 블록 입력만 막는다.
 - 현재 오디오는 코드 합성 1차 패스다. 실제 플레이에서 음량/주파수/중복 레이어를 튜닝하고, 필요하면 같은 호출 API를 유지한 채 제작 WAV/OGG로 교체할 수 있다.
 
+## 13. 보스 판 회전과 모래 낙하
+
+### 구현한 동작
+
+- 보스가 판을 90도 넘어뜨리면 판의 검은 바탕, 테두리, 블록이 함께 회전한다. 세 턴 경과 후에는 가로판에 추가로 놓은 블록까지 포함한 현재 배치가 세로로 돌아온다.
+- 판이 눕거나 다시 설 때 움직일 수 있는 모든 블록이 한 칸씩 떨어진다. 바로 아래가 비면 수직 낙하하고, 받쳐져 있으면 옆 칸과 그쪽 대각선 아래 칸이 모두 비었을 때 대각선으로 이동한다. 양쪽이 열려 있으면 왼쪽부터 확인한다. 바닥에 닿거나 이동할 빈칸이 없어질 때까지 반복한다.
+- 낙하 단계마다 실제 보드 칸을 갱신하고 블록을 도착 좌표에 맞춘다. 회전과 연쇄 처리 동안 다음 조각의 생성과 보드 블록 툴팁을 대기시킨다.
+- 각 방향의 낙하가 끝나면 완성된 가로줄과 색 그룹을 검사한다. 일반 매칭과 같은 규칙으로 줄과 색을 제거하고, 각 제거 방식의 기존 낙하와 후속 연쇄를 처리한다. 공격, 색 효과, 골드도 같은 규칙을 따른다.
+- 회전으로 생긴 공격이 보스를 쓰러뜨리면 사망 연출과 승리 처리가 이어진다. 회전은 솔로 보스 패턴이다.
+
+구현 위치는 `Assets/Board/BlockGrid.Monster.cs`의 `PivotRoutine`과 `FlowAfterPivot`, `Assets/Board/BlockGrid.Matching.cs`의 `ResolveMatches`, `Assets/Manager/GameManager.cs`의 턴 흐름이다.
+
+### 검증과 최종 플레이 확인
+
+- Unity의 실제 전투 씬에서 판을 두 번 회전하고 원복했다. 블록이 빠지거나 중복되지 않는지, 도착한 화면 좌표와 보드 데이터가 일치하는지, 더 떨어질 블록이 남아 있는지, 카메라와 캐릭터 위치가 복구되는지 확인했다.
+- 회전 후 떨어진 블록으로 가로줄 하나가 완성되어 보스 체력이 줄었고, 원복 후 떨어진 블록으로 같은 색 15칸이 연결되어 제거되는 것을 확인했다.
+- 2026-12-03 Unity Edit Mode 전체 테스트는 41개 통과, 실패 0개였다. 환경 변수로 실행하는 영상 녹화와 두 클라이언트 서버 테스트는 전체 실행에서 건너뛰었다. 영상 녹화는 앞선 별도 실행에서 통과했다.
+- 최종 직접 플레이에서는 가로판에서 실제로 조각을 놓는 세 턴의 흐름, 얼음·시한폭탄·공격 예고가 함께 있는 배치, 자동 연쇄 피해로 보스를 처치했을 때의 승리 전환을 확인한다. 자동 연쇄가 얼마나 자주 터지는지도 함께 본다.
+- 이번 확인은 Unity 프로젝트 기준이다. 브라우저에서 같은 변경을 보려면 해당 소스로 WebGL을 다시 빌드해야 한다.
+
+## 14. 경로 맵 장소 이미지
+
+- 입구, 전투, 엘리트, 상점, 보스, 휴식, 이벤트에 직접 생성한 픽셀아트 스프라이트를 적용했다. 각 장소 이름을 그림 아래에 두고, 이동 가능한 노드는 금빛 윤곽과 글씨로 표시한다. 지나온 노드와 나중에 갈 노드는 밝기를 달리한다.
+- 맵 영역은 골드와 하단 버튼 사이에 배치했다. 노드 사이 빈 배경에서도 드래그해 경로를 이동할 수 있다.
+- 그림 리소스는 `Assets/Resources/MapNodes/`에 있고, 표시와 클릭은 `Assets/Map/MapView.cs`에서 관리한다. `MapNodesStayInsideContentAndEdgesFollowTheirCenters`는 스프라이트 로딩, 클릭 가능 여부와 여러 창 크기에서의 배치를 확인한다.
+- Unity Edit Mode의 기존 테스트 41개와 맵 씬 캡처를 통과했다. 가로 경로의 네 행과 골드·하단 버튼이 한 화면에서 겹치지 않는 것을 렌더링으로 확인했다.
+
+<details>
+<summary>이미지 생성 프롬프트</summary>
+
+내장 ImageGen에 투명 스프라이트 시트를 요청한 뒤 장소별 Unity 스프라이트로 잘랐다.
+
+> Use case: illustration-story. Asset type: a single transparent sprite sheet for the route-map location buttons in the Unity game Block Adventure. Draw a coherent set of seven small, original dark-fantasy pixel art map-location illustrations on one fixed 4-column by 2-row atlas. Canvas portrait or square, preferably square. Exact tile center coordinates as fraction of entire canvas: column centers 12.5%, 37.5%, 62.5%, 87.5%; row centers 25%, 75%. Row 1 left to right: (1) an open iron dungeon gate with a warm lantern and stone steps, (2) two clearly crossed steel swords with leather handles, (3) a purple horned knight's helmet, (4) a rust-and-gold merchant chest with a few bright gold coins. Row 2 left to right: (5) an armored red skeletal warlord's helmet under a crown, (6) a warm orange campfire with a small ring of stones, (7) a blue carved standing stone with a glowing rune glyph, (8) entirely empty transparent tile. Each object must be centered in its own cell, square-ish and of equal scale, and must fit within 84% of the width of its cell and 48% of the height of its cell, with visibly large transparent gutters, never crossing boundaries. Crisp chunky 32-bit pixel art like a dungeon action RPG, deliberately square hard-edged pixel clusters, a small vivid palette, silhouettes that pop against a very dark teal stone dungeon background at icon sizes, subtle charcoal outlines and bright edges. Keep silhouettes separate. Actual transparent alpha around every object, no solid fill or permanent decorative frame. No UI components, no additional objects outside tiles, no labels, no letters, no numbers, no watermark.
+
+</details>
+
+## 15. 조각 배치의 가로줄과 색 매칭 미리보기
+
+- 평소 전투에서 현재 조각을 놓아 완성할 가로줄의 양쪽 끝을 금빛으로 표시하고, 색 매칭 그룹의 바깥선을 밝게 표시한다. 흰색 블록의 외곽선에는 하늘빛을 사용해 블록 안쪽과 구별한다. 이동과 회전으로 착지 위치가 바뀌면 표시를 다시 계산하고, 조각이 고정되거나 홀드로 교체되면 이전 표시를 지운다.
+- 예상 배치는 실제 판을 복사해 계산한다. 고정 시 폭발하는 폭탄, 회색 블록만 찬 줄, 빙결 상태까지 실제 제거 규칙을 사용한다. 미리보기는 첫 제거까지 표시하며 그 뒤의 연쇄는 실제 낙하 중에 볼 수 있다.
+- Unity Edit Mode에서 43개 통과, 실패 0개였다. 실제 전투 씬에서 색 매칭만 뜨는 자리와 가로줄 두 줄이 함께 뜨는 자리를 번갈아 확인했고, 착지하면 예고한 줄과 색이 제거되어 몬스터에게 피해가 들어갔다.
+- 밸런스 메모. 방어가 너무 자주 나오면 진행이 답답하다는 플레이 소감이 있었다. 다음 밸런스 검토 때 방패 블록의 등장 빈도와 방패 누적으로 몬스터 공격이 밀리는 턴 수를 따로 확인한다.
+
+## 16. 전투 상태 배지
+
+- 몬스터의 행동 예고, 공격까지 남은 턴, 독과 화상은 같은 어두운 배지와 독립된 숫자 칸을 쓴다. 흰 바탕이 포함됐던 줄 추가, 블록 변환, 삼키기, 얼림, 시한폭탄과 윤곽이 흐렸던 시야 가림 그림은 내장 ImageGen으로 만든 투명 아이콘으로 교체했다.
+- 플레이어의 방패, 공격력 버프, 시야 가림은 플레이어 머리 위에 활성 상태만 모아 표시한다. 방패와 공격력에는 누적량을, 시야 가림에는 남은 턴을 표시한다. 배지가 캐릭터에 붙어 있어 판 회전 때 회피하고 돌아오는 동작을 따라간다.
+- 방패·공격력·독·화상에는 작은 크기에서도 구분되는 전투 배지 그림을 `Assets/Resources/CombatStatusIcons/`에 넣었다.
+- Unity Edit Mode에서 44개 통과, 실패 0개였다. 11종 행동 예고의 그림과 숫자, 플레이어 상태가 사라질 때의 표시, 판 회전과 원복 중 플레이어 배지 위치를 확인했다.
+
+<details>
+<summary>상태 아이콘 생성 프롬프트</summary>
+
+> Generate one production sprite sheet on genuinely transparent alpha for five small dark fantasy pixel-art combat UI icons. Clean crisp chunky 24-bit pixel art with clearly recognizable silhouettes when displayed at 24 pixels. Square canvas divided precisely into a 3-column by 2-row grid, even grid centers x=16.7%,50%,83.3%, y=25%,75%. Each sprite is isolated, centered in its tile, fits within the middle 74% of its tile's width and height with ample fully transparent gutters. Top row left to right: (1) two gray masonry blocks side by side over a third block, with a small warm amber upward arrow to signify an added row, (2) one blue stone block dissolving into green-magenta corruption pixels, (3) the open jaw of a green slime monster swallowing one small amber square block. Bottom row left to right: (4) a strongly silhouetted pale cyan asymmetric ice crystal with a snowflake motif, (5) a round red-and-dark iron time bomb with a vivid gold fuse and a small clock dial, (6) nothing at all, fully transparent. All five icons have clean dark contour pixels with luminous highlights for readability on an almost-black navy badge. No panels, no squares behind subjects, no white matte, no checkerboard, no shadows separate from silhouettes, no writing, no digits, no frames, no surrounding UI. Alpha must be truly transparent around every icon.
+
+> Generate a single transparent atlas with exactly five crisp, chunky dark fantasy pixel art status icons for Block Adventure's combat HUD. Extremely simple silhouettes, 3 to 5 colors each, bright with crisp complete edges, designed to remain obvious when reduced to just 20 pixels tall. Transparent square canvas with 3 equally sized columns by 2 rows, center the five icons within their cells, ample empty alpha gutters. Top row, left to right: (1) a cobalt blue medieval shield with bright cyan steel rim, (2) one diagonal bright silver broadsword with golden hilt and strong chunky blade, (3) a glowing violet poison potion bottle with one strong lavender highlight and a stopper. Bottom row left to right: (4) a vivid orange-red flame with bright yellow core, simple triangular shape, (5) a horizontally wide pale lavender eye outline crossed by a bright magenta slash indicating blindness, with clear high contrast color, (6) completely blank transparent tile. No background fill, no dark or white squares behind the subjects, no text, no numbers, no effects scattered outside the silhouettes, no watermark. Bright pixel highlights, true transparency around all five objects.
+
+</details>
+
+## 17. 플레이어와 보스의 복귀 모션
+
+- 플레이어 평타와 강공격에는 검을 거두는 프레임과 대기 자세를 붙였다. 피격에는 자세를 가다듬는 프레임, 회피 점프에는 무릎을 굽혔다 펴는 착지 프레임을 넣었다. 도중에 회피 방향을 바꾸면 현재 위치에서 움직임을 이어간다.
+- 1탄 보스는 판 회전 공격의 휘두름이 거의 끝날 때까지 타격 위치를 유지하고, 추가로 솟는 동작 없이 내려와 착지한다. 판은 착지 후 회전하고 플레이어는 그때 회피한다.
+- 플레이어 공격은 복귀 프레임까지 끝난 다음 피해를 적용한다. 일반 몬스터 패턴은 기존 타격 진행률에서 처리한다.
+- Unity Edit Mode에서 45개 통과, 실패 0개였다. 평타와 강공격의 복귀 중에는 보스 체력이 유지되고, 보스가 타격 위치를 유지한 뒤 착지해야 판이 회전하는 것을 확인했다. 점프 타격 위치를 낮춰 보스 자세가 화면에 들어오게 했다. 점프 정점에서 머리 위 행동 배지의 일부는 화면 위에 걸칠 수 있다.
+
+### 1탄 보스의 검 그립
+
+- 기존 일반 공격 프레임에서 검을 든 손과 손잡이 위치가 중간에 바뀌는 부분을 교체했다. 기본 공격은 대기 자세의 검을 왼손으로 들어 끝까지 찌르고, 잠시 뻗은 자세를 유지한 뒤 검을 당겨 돌아온다.
+- 내장 ImageGen으로 보스 대기 자세를 참고한 새 포즈 6개를 생성했다. 이를 `Assets/Art/Boss/boss_attack.png`의 기존 64×64 슬롯 19개에 배치했다. 기존 스프라이트 참조, 재생 길이, 패턴과 피해 처리 순서를 유지한다.
+- 찌르기 전에 몸을 뒤로 움직여 2프레임 동안 버티고, 다음 프레임에 몸과 검을 앞으로 밀어 넣는다. 스프라이트의 가로 피벗으로 몸의 이동을 표현하며, 착지와 판 회전에는 기존 액터 위치를 사용한다.
+
+<details>
+<summary>보스 찌르기 이미지 생성 프롬프트</summary>
+
+> Use the supplied image as the strict design and pose reference for an in-game 64-pixel sprite. Create one transparent dark-fantasy pixel-art animation atlas with 6 frames in exactly 3 columns × 2 rows. The character is the SAME horned, shadowy black-and-bronze armored boss from the reference, with the exact same oversized helmet shape, red burning shredded cape, proportions and one dark red greatsword with a short bronze crossguard. Match his very dark red/brown limited palette and chunky 64px pixel art; do not modernize or redesign him. He is viewed in fixed right-facing side/three-quarter profile throughout, pointing to the right (the game mirrors him later). Keep feet at the same baseline within all six cells with no vertical bounce. Hold ONE sword in ONE hand: the same LEFT sword-hand that is on the screen-right/front edge of his silhouette in the reference. Keep its glove visibly wrapped tightly around the bronze grip in every pose. The other arm stays hidden behind the body and cape, never holds or touches a weapon. Keep the sword grip on the screen-right side of the torso, attached to the same forearm. EXPLICIT MOVEMENT: short straight thrust to the right, not a spinning slash. First row left to right: 1 exact reference-like guard ready pose with sword angled down-right; 2 bring the same sword level with the tip still pointed right, elbow bent; 3 coil slightly into a thrust, elbow still on the screen-right side and blade pointed right. Second row left to right: 4 clear full rightward thrust, the left arm and sword fully extended straight to the right with the tip fully inside its cell, shoulder visibly driving it; 5 pull the SAME sword halfway back along the same path, elbow bends; 6 lower the same sword to the original angled-down-right guard pose. At no point should the blade point left, the body turn front-facing, the sword transfer hands, or a second blade appear. Use no separate slash effects, no magical white streaks, no background. Each frame is independent in its own tile with fully transparent gutters, equal body scale, centered about x 45% within each cell to reserve reach room, feet around y 80% within each cell. Exact regular 3x2 atlas, no borders, labels, numbers, watermark; all six poses shown whole inside their own cells.
+
+</details>
+
+### 1탄 보스의 판 회전 발차기
+
+- 판 회전에는 `Pivot_Kick` 전용 클립을 사용한다. 보스가 몸을 돌려 무릎을 접었다가 판 쪽으로 뒤꿈치를 뻗는다. 발이 닿는 프레임에 짧은 충격음과 화면 흔들림을 넣었다. 보스가 다리를 거두고 착지한 뒤 판이 돌아간다.
+- 내장 ImageGen으로 기존 보스 모습을 참고한 투명 포즈 6개를 만들고 `Assets/Art/Boss/boss_pivot_kick.png`에 12프레임으로 배치했다. [판 회전 클립](Assets/Resources/MonsterAnim/Boss/boss_pivot_kick.anim)과 보스 컨트롤러에서 재생한다.
+- Unity Edit Mode에서 45개가 통과했다. 실제 전투에서 기본 공격은 `Basic_Attack`을, 판 회전은 `Pivot_Kick`을 사용하고 착지 후 회전하는 것을 확인했다.
+
+<details>
+<summary>보스 발차기 이미지 생성 프롬프트</summary>
+
+> Create a SINGLE transparent gameplay sprite sheet showing 6 sequential poses of the SAME dark armored horned boss in the supplied reference executing a turning back kick toward screen-right. 3 columns and 2 rows, exactly equal-size square tiles and clear transparent gutters, read left-to-right across each row. Match the original low-resolution pixel-art character silhouette, exact blackened bronze armor, ember-red torn cape, horned helmet and one red-black greatsword with bronze crossguard. Strict 3/4 side-view camera, actor scale and foot line consistent, same centered torso position in all six poses. In frame 1 the boss is in guard, facing and looking RIGHT. Frame 2: coiling weight onto the left planted leg, shoulders turn AWAY from the viewer, cape beginning to sweep. Frame 3: almost back-facing, look over the right shoulder toward the target, right knee pulled in tightly, windup clearly distinct. Frame 4: on the same left supporting leg, body twisted far away with back visible, drives the RIGHT armored boot and heel HARD straight toward the RIGHT edge at waist height with the right leg almost horizontal, leg fully extended, visible heel and sole at the farthest right point, body tilted left away from the target, visually unmistakable full kick. This kicking foot is the rightmost part of the sprite and must clearly read as an armored boot and extended leg, not a weapon. Frame 5: right knee re-chambers, both shoulders turn back toward the right, cape following. Frame 6: original two-foot guard facing right, sword low like in the original reference. THROUGHOUT: The single sword stays secured in the original left hand; during the three turning/kicking poses the sword is held down toward the LEFT of the artwork at ground level behind the attack, away from the kicking foot, with its fully visible hilt. No striking with the sword or weapon swaps. No second blade. Do not add speed lines, impact flashes, particles aside from the existing cape, a board, a scene, shadows outside the silhouette, text, grid lines, or a matte. Genuine transparent background with a clean alpha channel. Use dark low resolution 64-pixel game art, make the six silhouettes and the heel strike easy to distinguish at sprite scale.
+
+</details>
+
+## 2탄 거울 보스
+
+- 싱글 맵에서 1탄 보스 처치 → 휴식 → 거울 수호자로 이어지고, 거울 수호자를 처치하면 런을 클리어한다. 기존 맵 시드의 앞쪽 노드 ID와 진행은 그대로 이어지며, 협동은 기존 맵을 사용한다.
+- 첫 시전에 3턴 동안 판 오른쪽에 옅은 푸른 안개를 깔고 왼쪽을 반사한다. 안개는 가장자리로 갈수록 흐려지고 반사 블록 뒤에서 천천히 움직인다. 홀수 폭의 중앙 열은 실제 칸을 표시한다. 착지, 줄과 색 매칭은 실제 칸을 사용한다. 거울이 켜진 동안 줄 예고는 왼쪽 금빛 표시만 보이고, 색 매칭 외곽선도 안개 밖에만 그린다. 첫 시전 안내와 인텐트 툴팁에 규칙을 표시한다.
+- 거울 지속 중 실제 가로줄을 합계 2개 지우면 반사가 파편과 함께 사라지고 보스가 그로기에 들어간다. 그로기를 일으킨 타격부터 받는 피해 1.5배가 적용되고, 보스가 다음 두 번의 행동을 건너뛴 뒤 회복한다. 3턴 안에 깨지 못하면 거울은 그로기 없이 만료된다.
+
+### 거울 보스 외형 미리보기
+
+- [거울 수호자 원화](Assets/Art/Boss/mirror_guardian.png)를 투명 픽셀 스프라이트로 생성했다. 왼쪽은 청록색 렌즈, 오른쪽은 깨진 거울이고, 금속 촉수 다섯 개가 몸통을 감싼다.
+- [동작 스프라이트 시트](Assets/Resources/MonsterAnim/mirror_guardian_poses.png)에서 준비, 시전, 반동, 그로기, 회복을 재생한다. 준비할 때 촉수를 몸통에 감고 시전할 때 왼쪽 촉수 두 개를 보드 쪽으로 편다. 반동으로 위로 튄 촉수는 그로기에서 아래로 처지고, 회복 때 위쪽 촉수부터 다시 들어 올린다.
+- [아이들 스프라이트 시트](Assets/Resources/MonsterAnim/mirror_guardian_idle.png)는 촉수 관절이 들렸다 내려오는 6프레임을 1.26초 주기로 반복한다. 몸통의 렌즈를 기준으로 프레임을 정렬했다.
+- 왼쪽과 오른쪽 스프라이트는 항상 같은 프레임을 재생한다. 오른쪽은 대기와 거울 시전 중 알파 0.3이며, 시전 때 하늘빛이 더해진다. 그로기에 진입하면 오른쪽이 선명해지고 회복 때 다시 반투명해진다.
+- `GameScene`을 Play Mode에서 실행한 뒤 Unity 메뉴 `Block Adventure > Mirror Boss Preview`에서 `Idle`, `Mirror`, `Staggered` 외형을 따로 검토할 수 있다.
+- 실제 `GameScene`에 두 줄이 거의 완성된 판을 준비해 정상 시전, 예고, 배치, 파괴, 피해와 회복을 약 11초로 촬영했다. Unity Edit Mode 47개 통과, 기존 선택 실행 테스트 2개 제외. 기존 맵 시드와 휴식 이후 보스 연결, 반사와 실제 데이터의 분리, 피해 1.5배, 공격 2회 건너뛰기, 미파괴 상태에서의 만료를 확인했다.
+
+<details>
+<summary>거울 보스 이미지 생성 프롬프트</summary>
+
+> Create ONE original boss sprite for Block Adventure, a dark fantasy pixel art dungeon puzzle RPG. Actual hard-edged limited palette pixel art with crisp square stepped clusters, like a finely rendered 128x128 retro hand-placed sprite, no gradients, no UI, no other objects, no backdrop, isolated on genuine transparent alpha. Entire centered silhouette with breathing room. A hovering mechanical mirror guardian, asymmetric elongated broken dark bronze and midnight-blue armored core packed around ONE bright elongated faceted teal eye offset slightly toward the left of image, with slim lilac magenta and warm copper highlights. Five thick sharply recognizable segmented metal tentacles curl out around and below it, like mechanical sea creature arms, alternating lengths, two curling toward image left (toward player), tips are small curved clamps. One fractured crescent of mirror glass is inset in the right side of the chassis. Dramatic readable cyan edge lighting and cream glints make both halves legible on dim backgrounds. Glints remain anchored to the silhouette, no floating particles, no shadow, no detached pixels outside silhouette. Nonhuman robot with no face, no sword, no legs, no text. Bold separation between tentacles, clear silhouette at a tiny size. Square overall canvas, art fills about 78 percent of the canvas and has equal padding left and right. It will later be split vertically at the exact center of the image, so place visually interesting mechanical structure on both sides, with at least three distinct cables on the left and at least two on the right.
+
+</details>
+
+<details>
+<summary>거울 보스 동작 스프라이트 생성 프롬프트 (내장 ImageGen, 원화 참조)</summary>
+
+> Use the reference as the exact character design for a hand-drawn pixel art game animation sprite sheet. OUTPUT A WIDE LANDSCAPE 3 COLUMNS by 2 ROWS sprite atlas, EXACTLY 6 isolated FULL-BODY instances with transparent background. Strict equal size cells, equal gutters, every instance centered on the exact respective cell center horizontally. Each sprite has width at most 82% and height at most 83% of its cell, never overlaps another cell. Same detailed retro RGB pixel art and bright left teal diamond eye, right cracked pale blue mirror, bronze and navy oval chassis, same five copper-clamp segmented cables and purple accents. Keep chassis size and center registered through all six panels (avoid whole sprite transformations), no changing camera, no border, no grid, no letters, no labels, no particles, no backdrop. The real pose change is in all the cables, drawn with sharply different bending each pose. Top left (1) IDLE: arms loose and hanging in relaxed S-curves, match reference. Top middle (2) WINDUP: all separated clamps curl up close to the shell, bent joints tucked near the core. Top right (3) CAST: two LEFT cables uncoil and extend in long nearly horizontal poses directly towards the LEFT like beams, open claws, the remaining arms spread right and downward in a braced shape. Bottom left (4) RECOIL: the extended claws whip backward and upward, asymmetrical cable arcs, the center eye remains facing camera. Bottom middle (5) STAGGER: every cable visibly collapses downward, upper claws drop below the lens center and hang slack, ends nearly touch the ground, the main mirror edge shows fully. Bottom right (6) RECOVERY: left upper and right upper cables visibly pulling back and lifting one at a time, lower cables still hanging loose. Transparency: all six full-body poses themselves fully opaque, with real transparent gaps between individual limbs. Exact same five cables and chassis across poses, genuine distinct silhouettes, avoid duplicate poses. Wide landscape atlas, even 3 by 2 placement of six sprites, side orthographic game view.
+
+</details>
+
+<details>
+<summary>거울 보스 아이들 생성 프롬프트 (내장 ImageGen, 동작 시트 참조)</summary>
+
+> Create a transparent pixel art sprite atlas in wide landscape 3 equal columns by 2 equal rows, 6 new animation cels of the SAME mirror guardian as the TOP LEFT reference cell. Only the top left reference pose defines the idle baseline. All SIX new cells depict a continuous subtle breathing loop while hovering with distinct limb drawings, no whole body tilting or scaling: the two upper clamps gently raise then sink, curl their pincers by a few pixels, each lower cable gently sways side to side with offset timing. From top-left to bottom-right the motion is successive; last cel returns near first for a seamless loop. Keep the bronze/navy oval body and the big glowing left teal diamond eye and pale white cracked mirror on right locked to precisely the exact same coordinates in each equal cell, identical body and size, same front view; movement in tendril joints only. Same 5 colorful segmented cables, same vivid bronze copper, cyan and violet, retro crisp detailed original pixel art style. Keep approx 10% margins and no neighboring overlaps. No attacks, no casting, no drastic limb movement. Transparent background, opaque foreground with true alpha, no shadows, no text, no additional effects and no grid lines.
+
+</details>
+
 ---
 
 ## 관련 미완/TODO
 - **넉백**: 강공격=넉백 의도지만 몹 `knockBack`이 Hit 재사용 + 위치 밀림 코드 없음. → 실제 위치 넉백(FxTuning 값, PivotActor 방식) 미구현.
 - **협동 텔레그래프 타이밍**: 인텐트가 공격 턴에만 정해져 Devour/Convert 예고가 카운트다운 중 안 뜸(솔로는 미리 뜸). 서버가 다음 인텐트를 한 사이클 먼저 보내면 해결(프로토콜 확장).
-- **WebGL 한글 IME**: jslib 브릿지로 해결 가능 확인, 미구현.
+- **로비 WebGL 한글 IME**는 기존 Unity 입력창에서 브라우저 입력으로 옮기는 작업이 남았다. 전투 채팅은 별도 브라우저 입력을 사용한다.
 - 사운드/SFX/BGM, 밸런스 패스, 플레이 URL, 보스 크기·강공격 리롤 육안 튜닝.

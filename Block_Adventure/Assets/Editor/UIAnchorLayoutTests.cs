@@ -3,6 +3,7 @@ using System.Reflection;
 using NUnit.Framework;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace BlockAdventure.Tests
@@ -161,13 +162,28 @@ namespace BlockAdventure.Tests
         public void MapNodesStayInsideContentAndEdgesFollowTheirCenters()
         {
             var panel = Rect("Map", _root);
-            UIBuilder.SetAnchors(panel, new Vector2(0.1f, 0.05f), new Vector2(0.9f, 0.95f));
+            UIBuilder.SetAnchors(panel, new Vector2(0.1f, 0.09f), new Vector2(0.9f, 0.88f));
             var state = MapState.GenerateRandom(123);
-            new MapView(panel, _ => { }).Build(state);
+            MapNode clicked = null;
+            new MapView(panel, node => clicked = node).Build(state);
             var content = (RectTransform)panel.Find("MapContent");
+            var available = new HashSet<int>(state.GetAvailableNextNodes());
+            foreach (var node in state.nodes)
+            {
+                var button = content.Find("Node_" + node.id).GetComponent<Button>();
+                var icon = button.transform.Find("Icon").GetComponent<Image>();
+                Assert.That(icon.sprite, Is.Not.Null, $"{node.type} should have a map sprite");
+                Assert.That(icon.sprite.name, Is.EqualTo(node.type.ToString()));
+                Assert.That(button.interactable, Is.EqualTo(available.Contains(node.id)));
+                Assert.That(icon.GetComponent<Outline>() != null, Is.EqualTo(button.interactable));
+                clicked = null;
+                button.OnPointerClick(new PointerEventData(null) { button = PointerEventData.InputButton.Left });
+                Assert.That(clicked, Is.SameAs(button.interactable ? node : null));
+            }
             foreach (Vector2 size in Sizes)
             {
                 Resize(size);
+                Assert.That(content.rect.height, Is.EqualTo(panel.rect.height).Within(0.01f), "all standard map rows should be visible");
                 foreach (var node in state.nodes)
                 {
                     var rect = (RectTransform)content.Find("Node_" + node.id);

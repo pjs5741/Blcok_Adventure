@@ -70,7 +70,7 @@ MonoBehaviour:
   pivotBounceSquash: 0.94
   lungeDuration: 0.45
   lungeArc: 3.5
-  lungeTargetOffset: {x: 6, y: 2}
+  lungeTargetOffset: {x: 6, y: 0}
   dodgeOffset: {x: -2.5, y: 0}
   dodgeHeight: 1.5
   dodgeDuration: 0.6

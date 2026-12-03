@@ -60,6 +60,7 @@ public class RelicHolder : MonoBehaviour
     // [TEST] 디버그 키. R = 랜덤 유물, P = 몬스터에 독 10스택
     void Update()
     {
+        if (CoopBattleChat.BlocksGameplayInput) return;
         //--- 2026-06-23 [TEST] R = 천리안+홀드 강제 지급 (미리보기/홀드 테스트용). 기존: 랜덤 유물
         // if (Input.GetKeyDown(KeyCode.R)) AddRelic(RelicRegistry.GetRandom());
         if (Input.GetKeyDown(KeyCode.R))

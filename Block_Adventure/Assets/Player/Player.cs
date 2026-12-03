@@ -19,7 +19,6 @@ public class Player : MonoBehaviour
     float dodgeDuration => FxTuning.I.dodgeDuration;
 
     private PivotActor _pivot;
-    private Vector3 _settledDisp;    // 정착 변위 (0 또는 dodgeOffset)
     private Coroutine _dodgeCo;
 
     void Awake()
@@ -55,7 +54,7 @@ public class Player : MonoBehaviour
 
     IEnumerator HopTo(Vector3 targetBase)
     {
-        Vector3 startBase = _settledDisp;
+        Vector3 startBase = _pivot != null ? _pivot.extraOffset : Vector3.zero;
         float t = 0f;
         while (t < 1f)
         {
@@ -67,8 +66,8 @@ public class Player : MonoBehaviour
             if (_pivot != null) _pivot.extraOffset = d;
             yield return null;
         }
-        _settledDisp = targetBase;
         if (_pivot != null) _pivot.extraOffset = targetBase;
+        _dodgeCo = null;
     }
 
     // 공통 피격 연출 (빨갛게 깜빡)

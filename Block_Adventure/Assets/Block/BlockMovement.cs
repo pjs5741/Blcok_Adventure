@@ -36,7 +36,7 @@ public class BlockMovement : MonoBehaviour
     {
         // 초기화 안 됐거나, 굳었거나, 그리드 없으면 작동 X
         if (!isInitialized || isLocked || myGrid == null) return;
-        if (ContextTutorial.IsPaused || GameSettingsUI.IsOpen) return;   // 튜토리얼/설정 중 입력 차단. 협동 설정은 timeScale을 멈추지 않으므로 필수.
+        if (ContextTutorial.IsPaused || GameSettingsUI.IsOpen || CoopBattleChat.BlocksGameplayInput) return;
 
         if (Input.GetKeyDown(KeyCode.LeftArrow)) { MoveHorizontal(Vector3.left); _moveTimer = _moveInitDelay; }
         else if (Input.GetKeyDown(KeyCode.RightArrow)) { MoveHorizontal(Vector3.right); _moveTimer = _moveInitDelay; }
@@ -124,6 +124,12 @@ public class BlockMovement : MonoBehaviour
         }
         // 한 칸 위로
         transform.position += Vector3.up;
+        myGrid.ShowMatchPreview(transform);
+    }
+
+    void OnDisable()
+    {
+        if (myGrid != null) myGrid.ClearMatchPreview(transform);
     }
 
     void SetTransparency(float alpha)

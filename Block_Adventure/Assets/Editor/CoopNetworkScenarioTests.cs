@@ -152,6 +152,27 @@ namespace BlockAdventure.Tests
                         Assert.That(lastResolve,Is.Not.Null);
                         Assert.That(lastResolve.turnId,Is.EqualTo(turn));
                         Assert.That(_monster.CurrentHp,Is.EqualTo(lastResolve.monsterHp));
+                        if (index == 0 && turn == 1)
+                        {
+                            const string hostMessage = "방장: <b>왼쪽 줄</b> 먼저!";
+                            const string guestMessage = "참가자: \"좋아\" 오른쪽은 내가 볼게";
+                            var chat = Object.FindFirstObjectByType<CoopBattleChat>();
+                            Assert.That(chat, Is.Not.Null);
+                            var toggle = chat.GetComponentsInChildren<Button>(true).First(button => button.name == "ChatToggle");
+                            var send = chat.GetComponentsInChildren<Button>(true).First(button => button.name == "ChatSend");
+                            var messages = chat.GetComponentsInChildren<Text>(true).First(label => label.name == "Messages");
+                            toggle.onClick.Invoke();
+                            Assert.That(CoopBattleChat.BlocksGameplayInput, Is.True);
+                            chat.GetComponentInChildren<InputField>().text = host ? hostMessage : guestMessage;
+                            send.onClick.Invoke();
+                            yield return null;
+                            Assert.That(CoopBattleChat.BlocksGameplayInput, Is.False);
+                            toggle.onClick.Invoke();
+                            yield return Until(() => messages.text.Contains(hostMessage) && messages.text.Contains(guestMessage),
+                                "both battle chat messages reached the display");
+                            Assert.That(messages.supportRichText, Is.False);
+                            chat.OnChatCancelled();
+                        }
                         if(turn<lastTurn)
                         {
                             Assert.That(lastComplete,Is.Not.Null);

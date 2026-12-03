@@ -29,7 +29,7 @@ namespace BlockAdventure.Tests
             var playerHome = _player.transform.position;
             var bossHome = _monster.transform.position;
             float zoomHome = _camera.orthographicSize;
-            var original = (Transform[,])_grid.data.gridArray.Clone();
+            Transform[,] rotated = null;
             var overlay = new GameObject("PivotVerification", typeof(Canvas), typeof(CanvasScaler));
             var canvas = overlay.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceCamera;
@@ -91,8 +91,6 @@ namespace BlockAdventure.Tests
                 Assert.That(_camera.orthographicSize, Is.EqualTo(zoomHome).Within(0.002f));
                 Assert.That(_grid.data.width, Is.EqualTo(11));
                 Assert.That(_grid.data.height, Is.EqualTo(21));
-                for (int x = 0; x < 11; x++)
-                    for (int y = 0; y < 21; y++) Assert.That(_grid.data.gridArray[x, y], Is.SameAs(original[x, y]));
                 AssertCellsMatchData();
             }
             try
@@ -100,6 +98,7 @@ namespace BlockAdventure.Tests
                 yield return Hold(60);
                 for (int cycle = 1; cycle <= 2; cycle++)
                 {
+                    var original = (Transform[,])_grid.data.gridArray.Clone();
                     phase = $"{cycle}차 · 보스 점프 공격 → 판 회전";
                     attackDone = false;
                     _monster.SetIntentByName("Pivot");
@@ -107,6 +106,9 @@ namespace BlockAdventure.Tests
                     int guard = 0;
                     while ((!attackDone || _grid.IsBusy) && guard++ < 300) { yield return null; Record(); }
                     Assert.That(attackDone && !_grid.IsBusy, Is.True, "full boss attack must complete");
+                    rotated = (Transform[,])_grid.data.gridArray.Clone();
+                    int spread = AssertPivotFlow(original, rotated);
+                    if (cycle == 1) Assert.That(spread, Is.GreaterThan(0), "the recording must show a sideways drop");
                     phase = $"{cycle}차 · 가로판 유지";
                     yield return Hold(60);
                     AssertBossVisible();
@@ -118,6 +120,8 @@ namespace BlockAdventure.Tests
                     }
                     guard = 0;
                     while (_grid.IsBusy && guard++ < 150) { yield return null; Record(); }
+                    Assert.That(_grid.IsBusy, Is.False, "the upright board must finish settling");
+                    AssertPivotFlow(rotated, _grid.data.gridArray, ccw: false);
                     phase = $"{cycle}차 · 원상복구 후 3초 관찰";
                     for (int i = 0; i < 90; i++) { yield return null; CheckRestored(); Record(); }
                 }

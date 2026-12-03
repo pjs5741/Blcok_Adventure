@@ -1,0 +1,524 @@
+fileFormatVersion: 2
+guid: 751adf261462940eaba911ccaba8b0af
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: 2615202085542524065
+    second: boss_pivot_kick_0
+  - first:
+      213: -1809251852076650603
+    second: boss_pivot_kick_1
+  - first:
+      213: -9203443946128217500
+    second: boss_pivot_kick_2
+  - first:
+      213: 6553427985283859694
+    second: boss_pivot_kick_3
+  - first:
+      213: -4374266102367255413
+    second: boss_pivot_kick_4
+  - first:
+      213: 6000296235763439265
+    second: boss_pivot_kick_5
+  - first:
+      213: 7621173174928329958
+    second: boss_pivot_kick_6
+  - first:
+      213: 5298103321706782067
+    second: boss_pivot_kick_7
+  - first:
+      213: -85315119826443407
+    second: boss_pivot_kick_8
+  - first:
+      213: 7299869742316479895
+    second: boss_pivot_kick_9
+  - first:
+      213: -421261110699354023
+    second: boss_pivot_kick_10
+  - first:
+      213: -2466149158788500720
+    second: boss_pivot_kick_11
+  - first:
+      213: 4469978834058726505
+    second: boss_pivot_kick_12
+  - first:
+      213: 5062307057296617780
+    second: boss_pivot_kick_13
+  - first:
+      213: -6868541220957336372
+    second: boss_pivot_kick_14
+  - first:
+      213: 7998307759932724977
+    second: boss_pivot_kick_15
+  - first:
+      213: -1211547050008797572
+    second: boss_pivot_kick_16
+  - first:
+      213: -6112572192170414571
+    second: boss_pivot_kick_17
+  - first:
+      213: -7847226478784090177
+    second: boss_pivot_kick_18
+  - first:
+      213: -5852092158537087521
+    second: boss_pivot_kick_19
+  - first:
+      213: -5360697723353282919
+    second: boss_pivot_kick_20
+  - first:
+      213: 2217076664781585163
+    second: boss_pivot_kick_21
+  - first:
+      213: -4721158678095287758
+    second: boss_pivot_kick_22
+  - first:
+      213: 3457571540587695135
+    second: boss_pivot_kick_23
+  - first:
+      213: -1532048282757919992
+    second: boss_pivot_kick_24
+  - first:
+      213: 1198884095221423321
+    second: boss_pivot_kick_25
+  - first:
+      213: -6992507812456804837
+    second: boss_pivot_kick_26
+  - first:
+      213: 668058072094943824
+    second: boss_pivot_kick_27
+  - first:
+      213: -900278073071305074
+    second: boss_pivot_kick_28
+  - first:
+      213: -4130290778544054235
+    second: boss_pivot_kick_29
+  - first:
+      213: -2630240910677373277
+    second: boss_pivot_kick_30
+  - first:
+      213: 507961481376471073
+    second: boss_pivot_kick_31
+  - first:
+      213: -3512738321344195573
+    second: boss_pivot_kick_32
+  - first:
+      213: 3334134668854422748
+    second: boss_pivot_kick_33
+  - first:
+      213: 421833281402422208
+    second: boss_pivot_kick_34
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 0
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 16
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationDetail: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Android
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: WebGL
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: boss_pivot_kick_0
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 64
+        height: 64
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1a47f9cd0701b4420800000000000000
+      internalID: 2615202085542524065
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: boss_pivot_kick_1
+      rect:
+        serializedVersion: 2
+        x: 64
+        y: 0
+        width: 64
+        height: 64
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 59fe0cfb60f34e6e0800000000000000
+      internalID: -1809251852076650603
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: boss_pivot_kick_2
+      rect:
+        serializedVersion: 2
+        x: 128
+        y: 0
+        width: 64
+        height: 64
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 46aeec03e7cc64080800000000000000
+      internalID: -9203443946128217500
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: boss_pivot_kick_3
+      rect:
+        serializedVersion: 2
+        x: 192
+        y: 0
+        width: 64
+        height: 64
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ee4c2f3f70472fa50800000000000000
+      internalID: 6553427985283859694
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: boss_pivot_kick_4
+      rect:
+        serializedVersion: 2
+        x: 256
+        y: 0
+        width: 64
+        height: 64
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b840e5fd72c7b43c0800000000000000
+      internalID: -4374266102367255413
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: boss_pivot_kick_5
+      rect:
+        serializedVersion: 2
+        x: 320
+        y: 0
+        width: 64
+        height: 64
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1a61bcfa2a5554350800000000000000
+      internalID: 6000296235763439265
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: boss_pivot_kick_6
+      rect:
+        serializedVersion: 2
+        x: 384
+        y: 0
+        width: 64
+        height: 64
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6ecc657bf98d3c960800000000000000
+      internalID: 7621173174928329958
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: boss_pivot_kick_7
+      rect:
+        serializedVersion: 2
+        x: 448
+        y: 0
+        width: 64
+        height: 64
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 37d56a986e4a68940800000000000000
+      internalID: 5298103321706782067
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: boss_pivot_kick_8
+      rect:
+        serializedVersion: 2
+        x: 512
+        y: 0
+        width: 64
+        height: 64
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 17366ccb956e0def0800000000000000
+      internalID: -85315119826443407
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: boss_pivot_kick_9
+      rect:
+        serializedVersion: 2
+        x: 576
+        y: 0
+        width: 64
+        height: 64
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7956561bad85e4560800000000000000
+      internalID: 7299869742316479895
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: boss_pivot_kick_10
+      rect:
+        serializedVersion: 2
+        x: 640
+        y: 0
+        width: 64
+        height: 64
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 95814137041672af0800000000000000
+      internalID: -421261110699354023
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: boss_pivot_kick_11
+      rect:
+        serializedVersion: 2
+        x: 704
+        y: 0
+        width: 64
+        height: 64
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0137843086a76cdd0800000000000000
+      internalID: -2466149158788500720
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: d223625a46cc6456f90436c06b4834e1
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      boss_pivot_kick_0: 2615202085542524065
+      boss_pivot_kick_1: -1809251852076650603
+      boss_pivot_kick_10: -421261110699354023
+      boss_pivot_kick_11: -2466149158788500720
+      boss_pivot_kick_2: -9203443946128217500
+      boss_pivot_kick_3: 6553427985283859694
+      boss_pivot_kick_4: -4374266102367255413
+      boss_pivot_kick_5: 6000296235763439265
+      boss_pivot_kick_6: 7621173174928329958
+      boss_pivot_kick_7: 5298103321706782067
+      boss_pivot_kick_8: -85315119826443407
+      boss_pivot_kick_9: 7299869742316479895
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

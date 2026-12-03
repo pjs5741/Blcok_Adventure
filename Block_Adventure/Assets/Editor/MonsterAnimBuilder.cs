@@ -46,7 +46,7 @@ public static class MonsterAnimBuilder
         });
     }
 
-    //--- 2026-07-16 보스 (공격=boss_base_attack 스트립, 특수패턴(폭탄/디스펠)=cast, 판뒤집기=attack 재활용)
+    // 보스 평타는 찌르기, 판 회전은 전용 발차기 클립을 쓴다.
     [MenuItem("Build/Monster Anim — Boss 생성")]
     public static void BuildBoss()
     {
@@ -54,6 +54,7 @@ public static class MonsterAnimBuilder
         {
             new Def("boss_idle",   "Idle",         null,          8,  true),
             new Def("boss_attack", "Basic_Attack", "basicAttack", 12, false),
+            new Def("boss_pivot_kick", "Pivot_Kick", "pivotKick", 12, false),
             new Def("boss_cast",   "Cast_Attack",  "castAttack",  12, false),
             new Def("boss_hit",    "Hit",          "hit",         12, false),
             new Def("boss_death",  "Death",        "death",       10, false),
@@ -91,6 +92,7 @@ public static class MonsterAnimBuilder
         var controller = AnimatorController.CreateAnimatorControllerAtPath(ctrlPath);
         foreach (var t in new[] { "basicAttack", "castAttack", "hit", "knockBack", "death" })
             controller.AddParameter(t, AnimatorControllerParameterType.Trigger);
+        if (name == "Boss") controller.AddParameter("pivotKick", AnimatorControllerParameterType.Trigger);
 
         var sm = controller.layers[0].stateMachine;
         var states = new Dictionary<string, AnimatorState>();
@@ -142,16 +144,24 @@ public static class MonsterAnimBuilder
         var provider = factory.GetSpriteEditorDataProviderFromObject(importer);
         provider.InitSpriteEditorDataProvider();
         string baseName = System.IO.Path.GetFileNameWithoutExtension(path);
+        var authoredRects = provider.GetSpriteRects().ToDictionary(rect => rect.name);
         var rects = new List<SpriteRect>();
         for (int i = 0; i < count; i++)
-            rects.Add(new SpriteRect
+        {
+            string frameName = $"{baseName}_{i}";
+            if (!authoredRects.TryGetValue(frameName, out var frame))
             {
-                name = $"{baseName}_{i}",
-                rect = new Rect(i * Cell, 0, Cell, Cell),
-                alignment = SpriteAlignment.Center,
-                pivot = new Vector2(0.5f, 0.5f),
-                spriteID = GUID.Generate(),
-            });
+                frame = new SpriteRect
+                {
+                    name = frameName,
+                    alignment = SpriteAlignment.Center,
+                    pivot = new Vector2(0.5f, 0.5f),
+                    spriteID = GUID.Generate(),
+                };
+            }
+            frame.rect = new Rect(i * Cell, 0, Cell, Cell);
+            rects.Add(frame);
+        }
         provider.SetSpriteRects(rects.ToArray());
         var ids = provider.GetDataProvider<ISpriteNameFileIdDataProvider>();
         if (ids != null) ids.SetNameFileIdPairs(rects.Select(r => new SpriteNameFileIdPair(r.name, r.spriteID)).ToArray());

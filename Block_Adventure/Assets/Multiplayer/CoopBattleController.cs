@@ -10,6 +10,7 @@ public sealed class CoopBattleController : IDisposable
     readonly CoopBattleView _view = new CoopBattleView();
     readonly CoopTurnBuffer _turns = new CoopTurnBuffer(CoopSession.BattleTurnId);
     CoopClient _client;
+    CoopBattleChat _chat;
     string _telegraphedIntent;
     int _telegraphedSeed;
     readonly int _nodeId = CoopSession.BattleNodeId;
@@ -45,6 +46,7 @@ public sealed class CoopBattleController : IDisposable
         _view.Initialize(canvas, owner);
         _client = CoopClient.Instance;
         if (_client == null) return;
+        if (canvas != null) _chat = CoopBattleChat.Create(_client);
         _client.OnResolve += OnResolve;
         _client.OnPartnerGrid += OnPartnerGrid;
         _client.OnBattleEnd += OnBattleEnd;
@@ -54,6 +56,7 @@ public sealed class CoopBattleController : IDisposable
 
     public void Dispose()
     {
+        if (_chat != null) { _chat.Dispose(); _chat = null; }
         if (_client == null) return;
         _client.OnResolve -= OnResolve;
         _client.OnPartnerGrid -= OnPartnerGrid;

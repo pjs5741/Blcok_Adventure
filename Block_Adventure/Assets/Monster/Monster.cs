@@ -5,9 +5,9 @@ using System.Collections.Generic;
 
 //--- 2026-07-09 Freeze(얼림)/TimeBomb(시한폭탄) 추가
 //--- 2026-07-13 Devour(삼키기 — 슬라임) 추가
-public enum MonsterIntent { RowAttack, ConvertBlocks, Blind, GravityShift, GravityShiftRight, Pivot, SelfCleanse, Dispel, Freeze, TimeBomb, Devour }
+public enum MonsterIntent { RowAttack, ConvertBlocks, Blind, GravityShift, GravityShiftRight, Pivot, SelfCleanse, Dispel, Freeze, TimeBomb, Devour, Mirror }
 
-public class Monster : MonoBehaviour
+public partial class Monster : MonoBehaviour
 {
     [Header("Base Stats")]
     [SerializeField] protected float maxHp = 5000f;
@@ -97,7 +97,7 @@ public class Monster : MonoBehaviour
         // 양쪽 클라이언트가 처음부터 같은 프로필을 선택하도록 공유 시드를 사용한다.
         MonsterProfile profile = CoopSession.Active
             ? MonsterRegistry.GetForNode(type, CoopSession.MonsterSeed)
-            : MonsterRegistry.GetForNode(type);
+            : node != null && node.mirrorGuardian ? MonsterRegistry.GetMirrorGuardian() : MonsterRegistry.GetForNode(type);
         SetProfile(profile);
         if (CoopSession.Active)
             Debug.Log($"[Coop] 몬스터 동기화 seed={CoopSession.MonsterSeed}, profile={profile?.name}");
@@ -113,6 +113,7 @@ public class Monster : MonoBehaviour
         _rewardShapes = p.rewardShapes;
         attackInterval = Mathf.Max(1, p.attackInterval);   //--- 2026-07-03 공격 주기
         _canEnrage = p.enrage;   //--- 2026-07-09 광폭화 가능 여부(보스)
+        _isMirrorGuardian = p.mirrorGuardian;
         if (!string.IsNullOrEmpty(p.name)) gameObject.name = p.name;
 
         var controller = string.IsNullOrEmpty(p.animPath) ? null : Resources.Load<RuntimeAnimatorController>(p.animPath);
@@ -120,7 +121,7 @@ public class Monster : MonoBehaviour
         if (animator != null) animator.runtimeAnimatorController = hasArt ? controller : _originalController;
         _profileColor = hasArt ? Color.white : p.tint;
         _profileScale = _originalScale * (hasArt ? p.artScale : 1f);
-        _profilePosition = _originalPosition + (hasArt ? Vector3.up * p.spawnYOffset : Vector3.zero);
+        _profilePosition = _originalPosition + (hasArt || _isMirrorGuardian ? Vector3.up * p.spawnYOffset : Vector3.zero);
         RestoreAppearance();
     }
 
@@ -171,7 +172,8 @@ public class Monster : MonoBehaviour
             animator.Update(0f);
         }
         RestoreAppearance();
-        _attackCountdown = Mathf.Max(1, attackInterval);
+        InitMirrorGuardian();
+        SetAttackCountdown(Mathf.Max(1, attackInterval));
         if (_intentCooldown == null) _intentCooldown = new int[System.Enum.GetValues(typeof(MonsterIntent)).Length];
         else System.Array.Clear(_intentCooldown, 0, _intentCooldown.Length);
         UpdateUI();
@@ -216,6 +218,7 @@ public class Monster : MonoBehaviour
     //--- 2026-07-03 매 몬스터 턴 호출. 방패(ShieldPerDelay당 1턴 지연) 반영 후 이번 턴 공격 여부 반환.
     public bool AdvanceTurnAndCheckAttack()
     {
+        if (_isMirrorGuardian && TickMirrorBeforeAttack()) return false;
         _attackCountdown--;
         if (_attackCountdown > 0) return false;
 
@@ -284,7 +287,10 @@ public class Monster : MonoBehaviour
         for (int i = 0; i < _intentCooldown.Length; i++) if (_intentCooldown[i] > 0) _intentCooldown[i]--;
 
         MonsterIntent pick = MonsterIntent.RowAttack;
-        if (_intentPool != null && _intentPool.Length > 0)
+        if (_isMirrorGuardian && _mirrorTurns == 0 && _staggerTurns == 0 &&
+            _intentCooldown[(int)MonsterIntent.Mirror] <= 0)
+            pick = MonsterIntent.Mirror;
+        else if (_intentPool != null && _intentPool.Length > 0)
         {
             //--- 2026-07-03 쿨다운 중인 특수 인텐트 제외하고 선택(다 막히면 줄추가로 폴백)
             var cand = new System.Collections.Generic.List<MonsterIntent>();
@@ -332,15 +338,22 @@ public class Monster : MonoBehaviour
 
     //--- 2026-06-30 공격까지 남은 턴 수 표시 (인텐트 아래). GameManager가 매 턴 갱신.
     //--- 공격까지 남은 턴 수 표시(HUD에 위임). GameManager가 매 턴 갱신.
-    public void SetAttackCountdown(int turns) { _attackCountdown = Mathf.Max(0, turns); _hud.SetCountdown(turns); }
+    public void SetAttackCountdown(int turns) { _attackCountdown = Mathf.Max(0, turns); RefreshIntent(); }
 
     // 인텐트 아이콘/툴팁 갱신(HUD에 위임)
-    void RefreshIntent() => _hud.SetIntent(CurrentIntent, _enraged);
+    void RefreshIntent()
+    {
+        _hud.SetIntent(CurrentIntent, _enraged);
+        _hud.SetCountdown(_attackCountdown);
+        if (_mirrorTurns > 0 || _staggerTurns > 0)
+            _hud.SetMirrorState(_mirrorTurns, Mathf.Min(_mirrorRows, MirrorBreakLines), MirrorBreakLines, _staggerTurns);
+    }
 
     // 데미지 받는 함수 (virtual: 자식이 덮어쓰기 가능)
     public virtual void TakeDamage(float damage)
     {
         if (isDead || damage <= 0f || float.IsNaN(damage) || float.IsInfinity(damage)) return;
+        if (_staggerTurns > 0) damage *= StaggerDamage;
 
         currentHp = Mathf.Max(0f, currentHp - damage);
         ShowDamageNumber(damage);
@@ -467,6 +480,7 @@ public class Monster : MonoBehaviour
     {
         if (isDead) return;
         isDead = true;
+        ClearMirrorBoard();
         StopAllCoroutines();
         _hitting = false;
         if (animator != null)

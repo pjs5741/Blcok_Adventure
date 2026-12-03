@@ -53,6 +53,9 @@ public class CoopClient : MonoBehaviour
     public class PatternCompleteData { public int turnId, nodeId, devouredBlocks, partnerGridWidth, partnerGridHeight; public int[] partnerGrid; }
 
     [Serializable]
+    class ChatRequest { public string type; public string text; }
+
+    [Serializable]
     class CoopMsg
     {
         public string type;
@@ -142,8 +145,14 @@ public class CoopClient : MonoBehaviour
     }
     public void MapEmote(int nodeId)  => Send($"{{\"type\":\"mapEmote\",\"nodeId\":{nodeId}}}");
     public void SendNodeDone()        => Send("{\"type\":\"nodeDone\"}");
-    public void LobbyChat(string t)   => Send($"{{\"type\":\"lobbyChat\",\"text\":\"{Esc(t)}\"}}");
-    public void RoomChat(string t)    => Send($"{{\"type\":\"roomChat\",\"text\":\"{Esc(t)}\"}}");
+    public void LobbyChat(string t)   => SendChat("lobbyChat", t);
+    public void RoomChat(string t)    => SendChat("roomChat", t);
+
+    void SendChat(string type, string message)
+    {
+        string line = message?.Replace('\r', ' ').Replace('\n', ' ');
+        Send(JsonUtility.ToJson(new ChatRequest { type = type, text = line }));
+    }
 
     // 전투: 이번 턴 데미지 + 그리드
     public void SendTurnReady(int turnId, int damage, int[] grid, int width, int height, int shieldStacks, int attackDelay)
@@ -191,7 +200,7 @@ public class CoopClient : MonoBehaviour
         for (int i = 0; i < a.Length; i++) { if (i > 0) sb.Append(','); sb.Append(a[i]); }
     }
 
-    // JSON 문자열 이스케이프(채팅 등)
+    // JSON 문자열 이스케이프(방 ID)
     static string Esc(string s)
     {
         if (string.IsNullOrEmpty(s)) return "";
