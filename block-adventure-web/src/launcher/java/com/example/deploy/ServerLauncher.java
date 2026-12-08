@@ -13,6 +13,9 @@ import java.nio.file.StandardOpenOption;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
@@ -24,6 +27,9 @@ public final class ServerLauncher {
     private static final Path STATE = Path.of(".block-adventure-deploy");
     private static final Path ACTIVE = STATE.resolve("active");
     private static final Path EXISTING = Path.of("block-adventure-web-1.1.0.jar");
+    private static final ZoneId DEPLOYMENT_ZONE = ZoneId.of("Asia/Seoul");
+    private static final LocalTime WINDOW_START = LocalTime.of(9, 0);
+    private static final LocalTime WINDOW_END = LocalTime.of(18, 0);
 
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8))
             .followRedirects(HttpClient.Redirect.NORMAL).build();
@@ -60,6 +66,7 @@ public final class ServerLauncher {
             if (isSha(saved) && Files.isRegularFile(jar(saved))) current = saved;
         }
 
+        Instant nextCheck = nextDeploymentCheck(Instant.now().minusSeconds(59));
         while (true) {
             if (server == null || !server.isAlive()) {
                 try {
@@ -68,13 +75,37 @@ public final class ServerLauncher {
                     System.err.println("Server start: " + e.getMessage());
                 }
             }
-            try {
-                update();
-            } catch (IOException e) {
-                System.err.println("Deployment check: " + e.getMessage());
+            Instant now = Instant.now();
+            if (!now.isBefore(nextCheck)) {
+                if (isScheduledCheckDue(now, nextCheck)) {
+                    try {
+                        update();
+                    } catch (IOException e) {
+                        System.err.println("Deployment check: " + e.getMessage());
+                    }
+                }
+                nextCheck = nextDeploymentCheck(Instant.now().plusSeconds(1));
             }
-            Thread.sleep(Math.max(1, Long.getLong("block.deploy.pollSeconds", 60)) * 1000);
+            long millisUntilCheck = Duration.between(Instant.now(), nextCheck).toMillis();
+            Thread.sleep(Math.min(30_000, Math.max(100, millisUntilCheck)));
         }
+    }
+
+    static Instant nextDeploymentCheck(Instant now) {
+        var start = now.atZone(DEPLOYMENT_ZONE).toLocalDate().atTime(WINDOW_START).atZone(DEPLOYMENT_ZONE);
+        for (var check = start; check.toLocalTime().isBefore(WINDOW_END); check = check.plusHours(2)) {
+            if (!check.toInstant().isBefore(now)) return check.toInstant();
+        }
+        return start.plusDays(1).toInstant();
+    }
+
+    static boolean isScheduledCheckDue(Instant now, Instant scheduled) {
+        return !now.isBefore(scheduled) && now.isBefore(scheduled.plusSeconds(60)) && isDeploymentWindowOpen(now);
+    }
+
+    private static boolean isDeploymentWindowOpen(Instant time) {
+        var localTime = time.atZone(DEPLOYMENT_ZONE).toLocalTime();
+        return !localTime.isBefore(WINDOW_START) && localTime.isBefore(WINDOW_END);
     }
 
     private void update() throws IOException, InterruptedException {
@@ -92,6 +123,8 @@ public final class ServerLauncher {
                             StandardOpenOption.TRUNCATE_EXISTING));
             if (response.statusCode() != 200 || !next.equals(sha256(downloaded)))
                 throw new IOException("download could not be verified");
+            // Leave enough time for shutdown and the new server's health check.
+            if (!isDeploymentWindowOpen(Instant.now().plusSeconds(75))) return;
             Files.move(downloaded, candidate, StandardCopyOption.REPLACE_EXISTING);
         } finally {
             Files.deleteIfExists(downloaded);
