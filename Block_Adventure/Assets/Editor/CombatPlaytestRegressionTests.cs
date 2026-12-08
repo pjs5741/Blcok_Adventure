@@ -11,6 +11,48 @@ namespace BlockAdventure.Tests
     public partial class PivotLayoutTests
     {
         [UnityTest]
+        public IEnumerator MonsterTurnAppliesPoisonBeforeCleanseAndBurnAfterTheAction()
+        {
+            PrepareTrialTestBoard();
+            _monster.SetProfile(MonsterRegistry.GetBestiaryProfiles().Single(profile => profile.codexId == "golem"));
+            _monster.Init();
+            Run.stats.shieldStacks = 0;
+            var manager = GameManager.Instance;
+            var monsterTurn = typeof(GameManager).GetMethod("MonsterTurnPhase", BindingFlags.Instance | BindingFlags.NonPublic);
+            _monster.ForceNextIntent(MonsterIntent.SelfCleanse);
+            _monster.SetAttackCountdown(1);
+            _monster.ApplyPoison(6);
+            _monster.ApplyBurn(12);
+            float hp = _monster.CurrentHp;
+
+            bool done = false;
+            IEnumerator PlayTurn()
+            {
+                yield return (IEnumerator)monsterTurn.Invoke(manager, null);
+                done = true;
+            }
+            _monster.StartCoroutine(PlayTurn());
+            float deadline = Time.realtimeSinceStartup + 6f;
+            while (!done && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.That(done, Is.True);
+            Assert.That(_monster.CurrentHp, Is.EqualTo(hp - 6));
+            Assert.That(_monster.PrepareStatusDamage(DamageKind.Burn).Amount, Is.Zero);
+
+            done = false;
+            _monster.SetAttackCountdown(2);
+            _monster.ApplyPoison(6);
+            _monster.ApplyBurn(12);
+            hp = _monster.CurrentHp;
+            _monster.StartCoroutine(PlayTurn());
+            deadline = Time.realtimeSinceStartup + 6f;
+            while (!done && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.That(done, Is.True);
+            Assert.That(_monster.CurrentHp, Is.EqualTo(hp - 18));
+            Assert.That(_monster.PrepareStatusDamage(DamageKind.Poison).Amount, Is.EqualTo(5));
+            Assert.That(_monster.PrepareStatusDamage(DamageKind.Burn).Amount, Is.Zero);
+        }
+
+        [UnityTest]
         public IEnumerator PivotTrialCountsPlacementLinesAndAwardsTwoStaggerTurns()
         {
             PrepareTrialTestBoard();
@@ -266,9 +308,15 @@ namespace BlockAdventure.Tests
             PrepareTrialTestBoard();
             PutColoredCell(3, 0, 4);
             var block = _grid.data.gridArray[3, 0].GetComponent<BlockColor>();
+            var renderer = block.GetComponent<SpriteRenderer>();
+            Color originalColor = renderer.color;
             _grid.ApplyFreeze(1, 2);
             Assert.That(block.IsFrozen, Is.True);
-            Assert.That(block.transform.Find("FrostOverlay"), Is.Not.Null);
+            var ice = block.transform.Find("FrostOverlay").GetComponent<SpriteRenderer>();
+            Assert.That(ice.sprite.name, Is.EqualTo("FrostOverlay"));
+            Assert.That(ice.sortingOrder, Is.GreaterThan(renderer.sortingOrder));
+            yield return null;
+            Assert.That(renderer.color, Is.EqualTo(originalColor));
             _grid.TickBlockEffects();
             Assert.That(block.frozenTurns, Is.EqualTo(1));
             _grid.TickBlockEffects();

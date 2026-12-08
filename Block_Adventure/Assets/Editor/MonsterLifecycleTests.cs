@@ -65,15 +65,14 @@ namespace BlockAdventure.Tests
             _monster.ApplyPoison(60);
             _monster.ApplyBurn(20);
 
-            var first = _monster.PrepareCoopDotTurn();
-            var second = _monster.PrepareCoopDotTurn();
+            var first = _monster.PrepareStatusDamage(DamageKind.Poison);
+            var second = _monster.PrepareStatusDamage(DamageKind.Poison);
 
             Assert.That(_monster.CurrentHp, Is.EqualTo(100));
             Assert.That(_monster.IsDead, Is.False);
-            Assert.That(first.Length, Is.EqualTo(2));
-            Assert.That(first[0].Amount, Is.EqualTo(60));
-            Assert.That(second[0].Amount, Is.EqualTo(60));
-            Assert.That(second[1].Amount, Is.EqualTo(20));
+            Assert.That(first.Amount, Is.EqualTo(60));
+            Assert.That(second.Amount, Is.EqualTo(60));
+            Assert.That(_monster.PrepareStatusDamage(DamageKind.Burn).Amount, Is.EqualTo(20));
         }
 
         [Test]

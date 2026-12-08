@@ -18,6 +18,9 @@ public class EventChoice
     public int cardColor;
     public string cardShape;
 
+    public bool IsAvailableFor(PlayerCharacter character) =>
+        cardColor == 0 || CharacterBuilds.CanOfferColor(character, cardColor);
+
     public EventChoice(string label, string resultText, EventEffect effect, int amount = 0, int goldCost = 0,
         EventEffect effect2 = EventEffect.None, int amount2 = 0, int cardColor = 0, string cardShape = null)
     {
@@ -128,6 +131,7 @@ public static class EventRegistry
                 new EventChoice("독약을 받는다", "보랏빛이 도는 병을 건네받았다.", EventEffect.Card, cardColor: 3),
                 new EventChoice("화염 시약을 받는다", "뜨거운 병을 천으로 감싸 챙겼다.", EventEffect.Card, cardColor: 2),
                 new EventChoice("시약 대신 금화를 받는다 (+20)", "빈손으로 갈 바에는 거래 값을 금화로 받기로 했다.", EventEffect.Gold, amount: 20),
+                new EventChoice("정리 도구를 빌린다 (윗줄 1개 정리)", "남는 도구를 빌려 보드 위쪽을 정리했다.", EventEffect.GridClean, amount: 1),
             }, "UI/Event/StrangeEncounter-v1"),
 
         new EventDef("잔해 감정사", "수집상이 보드에 박힌 회색 잔해를 들여다본다. 그에게는 평범한 잔해도 연구 재료다.",
@@ -167,6 +171,7 @@ public static class EventRegistry
     // 효과(주+보조) 적용 + 결과 보조 텍스트(획득/손실 내역) 반환
     public static string Apply(EventChoice c)
     {
+        if (!c.IsAvailableFor(Run.stats.character) || Run.stats.gold < c.goldCost) return "";
         if (c.goldCost > 0) Run.stats.gold = Mathf.Max(0, Run.stats.gold - c.goldCost);
 
         string d1 = ApplyOne(c.effect, c.amount, c.cardColor, c.cardShape);
@@ -198,7 +203,7 @@ public static class EventRegistry
             {
                 var prefab = cardShape == null ? RollEventBlock() : Resources.Load<GameObject>($"Block/{cardShape}");
                 if (prefab == null) return "(하지만 얻을 블록이 없었다)";
-                int colorID = cardColor == 0 ? Random.Range(BlockColors.MinEffect, BlockColors.MaxEffect + 1) : cardColor;
+                int colorID = cardColor == 0 ? CharacterBuilds.RollOfferColor(Run.stats.character, prefab.name) : cardColor;
                 Run.AddBlock(new DeckEntry(prefab.name, colorID));
                 if (BlockColors.IsConsumable(colorID))
                     return $"({BlockColors.Name(colorID)} 블록을 주머니에 추가)";

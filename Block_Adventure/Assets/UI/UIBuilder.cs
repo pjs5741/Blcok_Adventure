@@ -74,6 +74,7 @@ public static class UIBuilder
         var go = NewUI(name, parent, typeof(RectTransform), typeof(Image), typeof(Button));
         go.GetComponent<Image>().color = bg;
         var btn = go.GetComponent<Button>();
+        DungeonButtonSkin.Apply(btn);
         if (onClick != null) btn.onClick.AddListener(onClick);
         btn.onClick.AddListener(() => AudioManager.Play(GameSound.UiClick));
         if (label != null)

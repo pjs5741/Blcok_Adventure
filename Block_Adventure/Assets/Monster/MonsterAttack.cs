@@ -33,6 +33,10 @@ public sealed class MonsterAttack
             else
                 grid.ApplyPivot(3);
         }
+        else if (intent == MonsterIntent.Devour)
+        {
+            yield return Devour(GameManager.Instance.blockGrid, attackStateName, castStateName);
+        }
         else
         {
             bool castPlayed = castIntent && AnimHelper.TriggerOrFallback(_animator, "castAttack", "basicAttack");
@@ -91,11 +95,36 @@ public sealed class MonsterAttack
                 AudioManager.Play(GameSound.Telegraph);
                 grid.ApplyTimeBomb(Tuning.TimeBombTurns);
                 break;
-            case MonsterIntent.Devour:
-                AudioManager.Play(GameSound.Devour);
-                grid.ApplyDevour(_monster.CurrentDevourRadius);
-                break;
         }
+    }
+
+    IEnumerator Devour(BlockGrid grid, string attackStateName, string castStateName)
+    {
+        bool castPlayed = AnimHelper.TriggerOrFallback(_animator, "castAttack", "basicAttack");
+        string state = castPlayed ? castStateName : attackStateName;
+        yield return WaitForAttackProgress(state, 0.5f);
+
+        // Keep the open-mouth frame until the last block arrives.
+        float originalSpeed = _animator.speed;
+        bool holdingMouth = castPlayed && _animator.GetCurrentAnimatorStateInfo(0).IsName(castStateName);
+        if (holdingMouth) _animator.speed = 0f;
+        void ReleaseMouth()
+        {
+            if (!holdingMouth) return;
+            _animator.speed = originalSpeed;
+            holdingMouth = false;
+        }
+        try
+        {
+            yield return grid.ApplyDevour(_monster.CurrentDevourRadius, ReleaseMouth);
+        }
+        finally
+        {
+            ReleaseMouth();
+        }
+
+        if (_animator.GetCurrentAnimatorStateInfo(0).IsName(state))
+            yield return WaitForAttackProgress(state, 0.94f);
     }
 
     IEnumerator WaitForAttackProgress(string stateName, float progress)

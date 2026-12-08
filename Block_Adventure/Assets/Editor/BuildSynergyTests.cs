@@ -84,8 +84,8 @@ namespace BlockAdventure.Tests
                 PutColoredCell(x, 0, x % 3 + 2);
 
             yield return _grid.ProcessTurn();
-            var ticks = _monster.PrepareCoopDotTurn();
-            CollectionAssert.AreEquivalent(new[] { 16, 16 }, ticks.Select(tick => tick.Amount));
+            Assert.That(_monster.PrepareStatusDamage(DamageKind.Poison).Amount, Is.EqualTo(12));
+            Assert.That(_monster.PrepareStatusDamage(DamageKind.Burn).Amount, Is.EqualTo(20));
             Assert.That(_player.stats.shieldStacks, Is.EqualTo(6));
         }
 

@@ -234,9 +234,7 @@ public partial class BlockGrid
     private bool _devouring = false;
     private int _suckRemaining = 0;
 
-    public void ApplyDevour(float radius) => StartCoroutine(DevourRoutine(radius));
-
-    IEnumerator DevourRoutine(float radius)
+    public IEnumerator ApplyDevour(float radius, System.Action onSwallowed)
     {
         AudioManager.Play(GameSound.Devour);
         //--- 2026-07-13 예고된 중심이 있으면 그 자리(플레이어가 비웠으면 헛삼킴 — 회피 성공), 없으면 랜덤 폴백(협동 등)
@@ -263,7 +261,7 @@ public partial class BlockGrid
         var mon = GameManager.Instance != null && GameManager.Instance.battleManager != null
             ? GameManager.Instance.battleManager.currentMonster : null;
         Vector3 mouth = mon != null
-            ? mon.transform.position + (Vector3)fx.devourMouthOffset
+            ? mon.transform.TransformPoint(fx.devourMouthOffset)
             : new Vector3(data.width + 3f, data.height / 2f, 0f);
 
         // 원 범위 래스터 → 그리드에서 즉시 제거(로직상 사라짐) 후 연출만 진행
@@ -284,6 +282,7 @@ public partial class BlockGrid
         Debug.Log($"😋 삼키기 — 블록 {eaten}개 소화 (중심 {c.x},{c.y})");
 
         yield return new WaitUntil(() => _suckRemaining <= 0);   // 전부 입에 들어갈 때까지
+        onSwallowed();
 
         // 꿀꺽 — 몸 부풀었다 복귀
         if (mon != null)
@@ -313,9 +312,9 @@ public partial class BlockGrid
         if (block == null) { _suckRemaining--; yield break; }
 
         Vector3 start = block.position;
-        Vector3 d0 = start - mouth;
-        float startAngle = Mathf.Atan2(d0.y, d0.x);
-        float startDist = d0.magnitude;
+        Vector3 towardMouth = mouth - start;
+        float angleToMouth = Mathf.Atan2(towardMouth.y, towardMouth.x);
+        float swirlRadius = Mathf.Min(towardMouth.magnitude * 0.15f, 1.6f);
         Vector3 baseScale = block.localScale;
 
         float t = 0f;
@@ -325,9 +324,10 @@ public partial class BlockGrid
             float lin = Mathf.Clamp01(t);
             if (block == null) break;
             float e = Mathf.SmoothStep(0f, 1f, lin);
-            float ang = startAngle + e * fx.devourSwirlTurns * Mathf.PI * 2f;   // 나선 공전
-            float dist = startDist * (1f - e);
-            block.position = mouth + new Vector3(Mathf.Cos(ang), Mathf.Sin(ang), 0f) * dist;
+            float angle = angleToMouth + e * fx.devourSwirlTurns * Mathf.PI * 2f;
+            float radius = Mathf.Sin(e * Mathf.PI) * swirlRadius;
+            Vector3 curl = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f) * radius;
+            block.position = Vector3.LerpUnclamped(start, mouth, e) + curl;
             block.rotation = Quaternion.Euler(0f, 0f, lin * fx.devourSelfSpin);  // 자전
             block.localScale = baseScale * (1f - lin);                           // 축소(소화)
             yield return null;

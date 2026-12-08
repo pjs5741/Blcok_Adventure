@@ -128,24 +128,8 @@ public class GameManager : MonoBehaviour
             if (!CoopSession.Active && !MonsterIsDead())
                 blockGrid.TickBlockEffects(pauseBombs: CurrentMonster != null && CurrentMonster.PivotTrialTurns > 0);
 
-            DamageTick[] coopDots = System.Array.Empty<DamageTick>();
             if (CoopSession.Active)
-            {
-                var monster = CurrentMonster;
-                if (monster != null) coopDots = monster.PrepareCoopDotTurn();
-            }
-            else yield return StartCoroutine(DotPhase());
-            if (IsTerminated()) break;
-
-            // 사망 연출과 보상이 끝나기 전에 몬스터 공격이나 다음 턴을 시작하지 않는다.
-            if (!CoopSession.Active && MonsterIsDead())
-            {
-                yield return StartCoroutine(DeadPhase());
-                break;
-            }
-
-            if (CoopSession.Active)
-                yield return StartCoroutine(CoopSyncPhase(coopDots));
+                yield return StartCoroutine(CoopSyncPhase());
             else
                 yield return StartCoroutine(MonsterTurnPhase());
             if (IsTerminated()) break;
@@ -188,18 +172,15 @@ public class GameManager : MonoBehaviour
         yield return StartCoroutine(blockGrid.ProcessTurn());
     }
 
-    IEnumerator DotPhase()
-    {
-        var monster = CurrentMonster;
-        if (monster != null && battleManager.HasLivingMonster() && monster.HasDoT)
-            yield return StartCoroutine(monster.TickDoTRoutine());
-    }
-
     IEnumerator MonsterTurnPhase()
     {
         CurrentState = GameState.MonsterTurn;
 
         var monster = CurrentMonster;
+        if (monster != null && !monster.IsDead)
+            yield return monster.TickStatusDamage(DamageKind.Poison);
+        if (monster != null && monster.IsDead) yield break;
+
         if (monster != null && Run.IsInitialized && battleManager.HasLivingMonster())
         {
             int stacks = Run.stats.shieldStacks;
@@ -211,13 +192,16 @@ public class GameManager : MonoBehaviour
         else if (monster != null && !monster.IsDead && monster.AdvanceTurnAndCheckAttack())
             yield return battleManager.ExecuteMonsterAttack();
 
+        if (monster != null && !monster.IsDead)
+            yield return monster.TickStatusDamage(DamageKind.Burn);
+
         GameEvents.RaiseTurnEnd();
     }
 
-    IEnumerator CoopSyncPhase(DamageTick[] dotTicks)
+    IEnumerator CoopSyncPhase()
     {
         CurrentState = GameState.MonsterTurn;
-        yield return _coop.SynchronizeTurn(dotTicks);
+        yield return _coop.SynchronizeTurn();
         if (_coop.Failed)
         {
             EndCoop(false);

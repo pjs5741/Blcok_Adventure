@@ -259,28 +259,32 @@ public partial class Monster : MonoBehaviour
         RefreshStatus();
     }
 
-    public bool HasDoT => !isDead && _status.HasDamage;
-
-    public IEnumerator TickDoTRoutine()
+    public IEnumerator TickStatusDamage(DamageKind kind)
     {
-        foreach (var tick in _status.GetTicks())
-        {
-            if (isDead) yield break;
-            TakeDamage(tick.Amount);
-            _status.Consume(tick.Kind);
-            RefreshStatus();
-            yield return new WaitForSeconds(Tuning.DotTickPause);
-        }
+        var tick = PrepareStatusDamage(kind);
+        if (tick.Amount <= 0) yield break;
+        _status.Consume(kind);
+        RefreshStatus();
+        TakeDamage(tick.Amount);
+        yield return new WaitForSeconds(Tuning.DotTickPause);
     }
 
-    public DamageTick[] PrepareCoopDotTurn() => _status.GetTicks();
+    public bool HasDoT => !isDead && (_status.PoisonStacks > 0 || _status.BurnStacks > 0);
+
+    public DamageTick PrepareStatusDamage(DamageKind kind) =>
+        isDead ? new DamageTick(kind, 0) : _status.GetTick(kind);
 
     // 협동에서는 서버가 승인한 턴을 재생할 때 데미지와 스택 감소를 각각 한 번씩 적용한다.
-    public void PlayCoopDot(DamageTick tick)
+    public void PlayCoopDot(DamageTick tick, int partnerDamage = 0)
     {
-        PlayCoopDamage(tick.Amount);
-        _status.Consume(tick.Kind);
-        RefreshStatus();
+        int total = (int)System.Math.Min(int.MaxValue, (long)tick.Amount + partnerDamage);
+        if (total <= 0) return;
+        PlayCoopDamage(total);
+        if (tick.Amount > 0)
+        {
+            _status.Consume(tick.Kind);
+            RefreshStatus();
+        }
     }
 
     void RefreshStatus() => _hud.SetStatus(_status.PoisonStacks, _status.PoisonOrder, _status.BurnStacks, _status.BurnOrder);

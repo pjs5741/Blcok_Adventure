@@ -31,8 +31,7 @@ public static class MonsterRegistry
         new MonsterProfile {
             codexId = "zombie", name = "좀비", maxHp = 500, goldReward = 25, tint = new Color(0.6f, 0.4f, 0.7f),
             intentPool = new[] { MonsterIntent.RowAttack, MonsterIntent.RowAttack,
-                                 MonsterIntent.ConvertBlocks, MonsterIntent.Blind,
-                                 MonsterIntent.SelfCleanse },   // 독/화상 빌드 견제
+                                 MonsterIntent.ConvertBlocks, MonsterIntent.Blind },
             rewardShapes = NormalShapes,
             //--- 2026-07-14 전용 픽셀아트
             animPath = "MonsterAnim/Zombie/ZombieController", artScale = 0.65f
@@ -60,7 +59,6 @@ public static class MonsterRegistry
             codexId = "boss", name = "보스", maxHp = 1600, goldReward = 100, tint = new Color(0.9f, 0.3f, 0.3f),
             intentPool = new[] { MonsterIntent.RowAttack, MonsterIntent.RowAttack,
                                  MonsterIntent.Pivot, MonsterIntent.ConvertBlocks,
-                                 MonsterIntent.Dispel,
                                  MonsterIntent.TimeBomb },   //--- 2026-07-09 시한폭탄 추가
             rewardShapes = BossShapes,
             attackInterval = 1,  // 보스: 매 턴 공격

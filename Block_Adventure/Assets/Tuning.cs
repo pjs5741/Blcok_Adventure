@@ -28,7 +28,8 @@ public static class Tuning
     public const int EnrageRows = 2;                   // 광폭화 후 줄 추가 개수
 
     // 밸런스
-    public const int DotStacksPerBlock = 3; // 독/화상 블록 1개당 부여 스택 (틱 데미지=스택 그대로 → 직관적)
+    public const int BurnStacksPerBlock = 4;
+    public const int PoisonStacksPerBlock = 2;
     public const int ShieldPerDelay = 10;   //--- 2026-07-03 방패 N개당 몬스터 공격을 1턴 "지연"(스킵 아님)
     public const int IntentCooldown = 3;    //--- 2026-07-03 특수 인텐트(시야가림/판회전 등) 재등장 쿨다운(픽 횟수)
     //--- 2026-07-01 흩어진 매직넘버 집결

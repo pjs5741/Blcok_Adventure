@@ -82,22 +82,24 @@ public sealed class CoopBattleController : IDisposable
         _client.SendGrid(colors, _lastWidth, _lastHeight);
     }
 
-    public IEnumerator SynchronizeTurn(DamageTick[] dotTicks)
+    public IEnumerator SynchronizeTurn()
     {
         var monster = _battle != null ? _battle.currentMonster : null;
         int attackDamage = _grid != null ? Mathf.Max(0, Mathf.RoundToInt(_grid.CoopLastAttackDmg)) : 0;
-        var damagePlan = new CoopDamagePlan(attackDamage, dotTicks);
+        int poisonDamage = monster?.PrepareStatusDamage(DamageKind.Poison).Amount ?? 0;
         int[] colors = _grid != null ? _grid.FlattenColors() : Array.Empty<int>();
 
         if (_turns.Current == null)
-            _client?.SendTurnReady(_turns.TurnId, damagePlan.TotalDamage, colors, _grid.data.width, _grid.data.height,
+            _client?.SendTurnReady(_turns.TurnId, attackDamage, poisonDamage, colors, _grid.data.width, _grid.data.height,
                 Run.IsInitialized ? Run.stats.shieldStacks : 0, monster != null ? monster.ConsumeCoopAttackDelay() : 0);
 
         // 연결 생존 여부는 CoopClient의 헬스체크가 담당한다. 살아 있으면 상대의 입력을 계속 기다린다.
         yield return new WaitUntil(() => _turns.Current != null);
 
         var resolve = _turns.Current;
-        if (monster == null || resolve.ownDamage != damagePlan.TotalDamage || resolve.partnerDamage < 0
+        bool directAttackKills = monster != null && (long)resolve.ownDamage + resolve.partnerDamage >= monster.CurrentHp;
+        if (monster == null || resolve.ownDamage != attackDamage || resolve.partnerDamage < 0
+            || resolve.ownPoisonDamage != (directAttackKills ? 0 : poisonDamage) || resolve.partnerPoisonDamage < 0
             || resolve.monsterHp < 0 || resolve.monsterDead != (resolve.monsterHp == 0))
         {
             Debug.LogWarning("[Coop] 서버 턴 결과와 제출한 데미지가 일치하지 않아 전투를 종료합니다.");
@@ -105,17 +107,13 @@ public sealed class CoopBattleController : IDisposable
             yield break;
         }
 
-        foreach (var tick in damagePlan.Hits)
-        {
-            if (tick.Kind == DamageKind.Attack)
-                yield return PlayAttack(monster, tick.Amount, partner: false);
-            else
-            {
-                monster.PlayCoopDot(tick);
-                yield return new WaitForSeconds(Tuning.DotTickPause);
-            }
-        }
+        yield return PlayAttack(monster, resolve.ownDamage, partner: false);
         yield return PlayAttack(monster, resolve.partnerDamage, partner: true);
+        if (resolve.ownPoisonDamage > 0 || resolve.partnerPoisonDamage > 0)
+        {
+            monster.PlayCoopDot(new DamageTick(DamageKind.Poison, resolve.ownPoisonDamage), resolve.partnerPoisonDamage);
+            yield return new WaitForSeconds(Tuning.DotTickPause);
+        }
 
         monster.SetHp(resolve.monsterHp);
         if (resolve.monsterDead) monster.EnsureDead();
@@ -133,21 +131,40 @@ public sealed class CoopBattleController : IDisposable
             _telegraphedIntent = null;
             yield return _battle.ExecuteMonsterAttack();
         }
+        bool diedFromBurn = false;
         if (!resolve.monsterDead)
         {
             yield return new WaitWhile(() => _grid.IsBusy);
             _patternComplete = null;
-            _client.SendPatternDone(_turns.TurnId, monster.PendingCoopDevoured,
+            var burn = monster.PrepareStatusDamage(DamageKind.Burn);
+            _client.SendPatternDone(_turns.TurnId, monster.PendingCoopDevoured, burn.Amount,
                 _grid.FlattenColors(), _grid.data.width, _grid.data.height);
             yield return new WaitUntil(() => _patternComplete != null);
-            monster.ApplySharedDevourGrowth(_patternComplete.devouredBlocks);
+            var result = _patternComplete;
+            long expectedHp = Math.Max(0L, (long)resolve.monsterHp - result.ownBurnDamage - result.partnerBurnDamage);
+            if (result.ownBurnDamage != burn.Amount || result.partnerBurnDamage < 0
+                || result.monsterHp != expectedHp || result.monsterDead != (expectedHp == 0))
+            {
+                Debug.LogWarning("[Coop] 서버의 화상 정산 결과가 일치하지 않아 전투를 종료합니다.");
+                Failed = true;
+                yield break;
+            }
+            monster.ApplySharedDevourGrowth(result.devouredBlocks);
             yield return new WaitWhile(() => monster.IsAppearanceAnimating);
-            OnPartnerGrid(_patternComplete.partnerGrid, _patternComplete.partnerGridWidth, _patternComplete.partnerGridHeight, _patternComplete.nodeId);
-            Telegraph(monster, resolve.nextIntent, resolve.nextIntentSeed);
+            OnPartnerGrid(result.partnerGrid, result.partnerGridWidth, result.partnerGridHeight, result.nodeId);
+            if (result.ownBurnDamage > 0 || result.partnerBurnDamage > 0)
+            {
+                monster.PlayCoopDot(burn, result.partnerBurnDamage);
+                yield return new WaitForSeconds(Tuning.DotTickPause);
+            }
+            monster.SetHp(result.monsterHp);
+            diedFromBurn = result.monsterDead;
+            if (diedFromBurn) monster.EnsureDead();
+            else Telegraph(monster, resolve.nextIntent, resolve.nextIntentSeed);
         }
 
-        bool battleEnded = resolve.monsterDead || resolve.battleEnd || _legacyBattleEndNodeId >= 0;
-        int endNodeId = resolve.monsterDead || resolve.battleEnd ? resolve.nodeId : _legacyBattleEndNodeId;
+        bool battleEnded = resolve.monsterDead || resolve.battleEnd || diedFromBurn || _legacyBattleEndNodeId >= 0;
+        int endNodeId = resolve.monsterDead || resolve.battleEnd || diedFromBurn ? resolve.nodeId : _legacyBattleEndNodeId;
         _turns.Advance();
         CoopSession.BattleTurnId = _turns.TurnId;
         if (battleEnded && !Ended)

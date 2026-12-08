@@ -77,11 +77,12 @@ public class EventPanel : MonoBehaviour
 
     void BuildChoices(EventDef def)
     {
-        int n = def.choices.Count;
+        var choices = def.choices.FindAll(choice => choice.IsAvailableFor(Run.stats.character));
+        int n = choices.Count;
         float slot = 1f / n;
         for (int i = 0; i < n; i++)
         {
-            EventChoice c = def.choices[i];
+            EventChoice c = choices[i];
             bool affordable = Run.stats.gold >= c.goldCost;
             string label = c.label + (affordable || c.goldCost == 0 ? "" : "  (골드 부족)");
 
@@ -146,6 +147,7 @@ public class EventPanel : MonoBehaviour
     {
         var go = NewUI(name, parent, typeof(RectTransform), typeof(Image), typeof(Button));
         go.GetComponent<Image>().color = new Color(0.2f, 0.35f, 0.5f);
+        DungeonButtonSkin.Apply(go.GetComponent<Button>());
         go.GetComponent<Button>().onClick.AddListener(onClick);
         go.GetComponent<Button>().onClick.AddListener(() => AudioManager.Play(GameSound.UiConfirm));
 

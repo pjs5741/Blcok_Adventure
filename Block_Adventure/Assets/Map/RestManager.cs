@@ -83,6 +83,7 @@ public class RestManager : MonoBehaviour
         img.color = new Color(0.4f, 0.4f, 0.4f);
 
         Button btn = go.GetComponent<Button>();
+        DungeonButtonSkin.Apply(btn);
         btn.onClick.AddListener(ReturnToMap);
 
         // label
@@ -161,6 +162,7 @@ public class RestManager : MonoBehaviour
             img.color = empty ? new Color(0.15f, 0.15f, 0.15f) : new Color(0.3f, 0.5f, 0.4f);
 
             Button btn = btnGO.GetComponent<Button>();
+            DungeonButtonSkin.Apply(btn);
             btn.interactable = !empty && clearsRemaining > 0;
             btn.onClick.AddListener(() => ClearRow(row));
 

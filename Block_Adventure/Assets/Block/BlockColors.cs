@@ -43,8 +43,8 @@ public static class BlockColors
     {
         1 => "줄 제거 또는 색 매칭으로 지워지면 몬스터에게 기본 공격 피해를 준다.",
         //--- 2026-07-01 수치는 Tuning 상수에서 파생(문구-코드 불일치 방지)
-        2 => $"화상을 쌓는다. 블록 1개당 {Tuning.DotStacksPerBlock}스택, 매 턴 스택만큼 데미지 (매 턴 -1).",
-        3 => $"독을 쌓는다. 블록 1개당 {Tuning.DotStacksPerBlock}스택, 매 턴 스택만큼 데미지 (매 턴 -1).",
+        2 => $"블록 1개당 화상 {Tuning.BurnStacksPerBlock}스택. 몬스터 턴 끝에 남은 화상을 전부 소모해 그만큼 피해를 준다.",
+        3 => $"블록 1개당 독 {Tuning.PoisonStacksPerBlock}스택. 몬스터 턴 시작에 독 스택만큼 피해를 주고 1스택 줄어든다.",
         4 => $"몬스터가 공격할 때 방패 {Tuning.ShieldPerDelay}스택을 소모할 때마다 공격을 1턴 미룬다.",
         5 => "놓으면 주변 1칸을 파괴한다. 폭발로 지운 일반 블록은 공격이나 상태 효과를 발동하지 않는다.",
         Charge => $"제거 시 충전을 쌓는다(최대 {PlayerStats.MaxCharge}). 가로줄을 채워 지우면 기존 충전을 모두 써서 개당 피해 {PlayerStats.DamagePerCharge}를 준다.",

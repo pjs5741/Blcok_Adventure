@@ -55,6 +55,7 @@ public class Room {
 
     private final boolean[] turnReady = new boolean[2];
     private final int[] dmg = new int[2];
+    private final int[] poisonDamage = new int[2], burnDamage = new int[2];
     private final JsonNode[] grid = new JsonNode[2];
 
     private final Random rng = new Random();
@@ -192,6 +193,7 @@ public class Room {
         if (turnReady[i]) return; // 같은 턴 중복 제출은 다음 턴 데미지로 넘어가지 않게 무시
         turnReady[i] = true;
         dmg[i] = Math.max(0, node.path("damage").asInt(0));
+        poisonDamage[i] = Math.max(0, node.path("poisonDamage").asInt(0));
         grid[i] = node.get("grid");
         readGridSize(i, node);
         shields[i] = Math.max(0, node.path("shieldStacks").asInt(0));
@@ -227,14 +229,22 @@ public class Room {
                 || node.path("turnId").asInt(-1) != battleTurn || !validGrid(node)) return;
         patternDone[i] = true;
         eaten[i] = "Devour".equals(resolvedIntent) ? Math.max(0, Math.min(4096, node.path("devouredBlocks").asInt(0))) : 0;
+        burnDamage[i] = "SelfCleanse".equals(resolvedIntent) ? 0 : Math.max(0, node.path("burnDamage").asInt(0));
         grid[i] = node.get("grid");
         readGridSize(i, node);
         if (!patternDone[0] || !patternDone[1]) return;
         awaitingPattern = false;
-        for (int player = 0; player < 2; player++)
+        monsterHp = (int) Math.max(0L, (long) monsterHp - burnDamage[0] - burnDamage[1]);
+        boolean dead = monsterHp == 0;
+        if (dead) inBattle = false;
+        for (int player = 0; player < 2; player++) {
+            if (dead) send(player, obj("type", "battleEnd", "nodeId", currentNodeId));
             send(player, obj("type", "patternComplete", "nodeId", currentNodeId, "turnId", battleTurn,
+                    "monsterHp", monsterHp, "monsterDead", dead, "ownBurnDamage", burnDamage[player],
+                    "partnerBurnDamage", burnDamage[1-player],
                     "devouredBlocks", eaten[0] + eaten[1], "partnerGrid", grid[1-player],
                     "partnerGridWidth", gridWidth[1-player], "partnerGridHeight", gridHeight[1-player]));
+        }
     }
 
     //--- 2026-07-20 솔로 Monster.PickIntent와 동일 규칙: 몹별 풀에서 쿨다운 안 걸린 후보 중 랜덤(중복=RowAttack 가중치).
@@ -254,6 +264,10 @@ public class Room {
     private void resolve() {
         long total = (long) dmg[0] + dmg[1];
         monsterHp = (int) Math.max(0L, (long) monsterHp - total);
+        if (monsterHp > 0)
+            monsterHp = (int) Math.max(0L, (long) monsterHp - poisonDamage[0] - poisonDamage[1]);
+        else
+            poisonDamage[0] = poisonDamage[1] = 0;
         boolean dead = monsterHp <= 0;
 
         battleTurn++;
@@ -276,11 +290,13 @@ public class Room {
         awaitingPattern = !dead;
         patternDone[0] = patternDone[1] = false;
         eaten[0] = eaten[1] = 0;
+        burnDamage[0] = burnDamage[1] = 0;
         for (int i = 0; i < 2; i++) {
             Map<String, Object> msg = obj("type", "resolve", "monsterHp", monsterHp,
                     "monsterMaxHp", monsterMaxHp, "monsterDead", dead, "intent", fireIntent,
                     "nextIntent", pendingIntent,   //--- 2026-07-20 다음 공격 예고(클라 텔레그래프)
-                    "ownDamage", dmg[i], "partnerDamage", dmg[1 - i], "attackCountdown", attackCountdown,
+                    "ownDamage", dmg[i], "partnerDamage", dmg[1 - i],
+                    "ownPoisonDamage", poisonDamage[i], "partnerPoisonDamage", poisonDamage[1-i], "attackCountdown", attackCountdown,
                     "turnId", battleTurn, "battleEnd", dead, "nodeId", currentNodeId,
                     "intentSeed", fireSeed, "nextIntentSeed", pendingIntentSeed, "shieldSpent", shieldSpent[i],
                     "partnerShieldSpent", shieldSpent[1-i],

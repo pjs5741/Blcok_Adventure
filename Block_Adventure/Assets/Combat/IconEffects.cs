@@ -11,7 +11,7 @@ public static class IconEffects
 
         if (ctx.poisonStacks > 0)
         {
-            int stacks = ctx.poisonStacks * Tuning.DotStacksPerBlock;
+            int stacks = ctx.poisonStacks * Tuning.PoisonStacksPerBlock;
             if (ctx.burnStacks > 0 && stats.character == PlayerCharacter.Alchemist)
                 stacks += CharacterBuilds.MixedPoisonBonus;
             target.ApplyPoison(stacks);
@@ -19,7 +19,7 @@ public static class IconEffects
 
         if (ctx.burnStacks > 0)
         {
-            int stacks = ctx.burnStacks * Tuning.DotStacksPerBlock;
+            int stacks = ctx.burnStacks * Tuning.BurnStacksPerBlock;
             if (target.PoisonStacks > 0) stacks += stats.burnAgainstPoison;
             target.ApplyBurn(stacks);
         }

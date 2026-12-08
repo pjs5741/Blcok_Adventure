@@ -87,6 +87,42 @@ class PatternParityTest {
         assertThat(host.messages("patternComplete").get(0).path("devouredBlocks").asInt()).isEqualTo(7);
         assertThat(guest.messages("patternComplete").get(0).path("devouredBlocks").asInt()).isEqualTo(7);
     }
+    @Test void poisonCanEndTheBattleBeforeTheMonsterActs() {
+        start("RowAttack");
+        ready(turn(1).put("damage", 900).put("poisonDamage", 60), turn(1).put("poisonDamage", 40));
+        var result = host.messages("resolve").get(0);
+        assertThat(result.path("ownDamage").asInt()).isEqualTo(900);
+        assertThat(result.path("ownPoisonDamage").asInt()).isEqualTo(60);
+        assertThat(result.path("partnerPoisonDamage").asInt()).isEqualTo(40);
+        assertThat(result.path("monsterDead").asBoolean()).isTrue();
+        assertThat(result.path("intent").asText()).isEqualTo("None");
+    }
+    @Test void burnWaitsForBothPlayersAfterTheMonsterActsAndCanEndCombat() {
+        start("RowAttack");
+        ready(turn(1).put("damage", 900), turn(1));
+        assertThat(host.messages("resolve").get(0).path("intent").asText()).isEqualTo("RowAttack");
+        room.onPatternDone(host.session, board(1, 11, 21).put("burnDamage", 40));
+        room.onPatternDone(host.session, board(1, 11, 21).put("burnDamage", 999));
+        assertThat(host.messages("patternComplete")).isEmpty();
+        room.onPatternDone(guest.session, board(1, 11, 21).put("burnDamage", 60));
+        var result = host.messages("patternComplete").get(0);
+        assertThat(result.path("ownBurnDamage").asInt()).isEqualTo(40);
+        assertThat(result.path("partnerBurnDamage").asInt()).isEqualTo(60);
+        assertThat(result.path("monsterHp").asInt()).isZero();
+        assertThat(guest.messages("patternComplete").get(0).path("monsterDead").asBoolean()).isTrue();
+        assertThat(host.messages("battleEnd")).hasSize(1);
+    }
+    @Test void cleanseRemovesBurnAfterPoisonHasAlreadyHit() {
+        start("SelfCleanse");
+        ready(turn(1).put("poisonDamage", 15), turn(1));
+        assertThat(host.messages("resolve").get(0).path("monsterHp").asInt()).isEqualTo(985);
+        room.onPatternDone(host.session, board(1, 11, 21).put("burnDamage", 30));
+        room.onPatternDone(guest.session, board(1, 11, 21).put("burnDamage", 60));
+        var result = host.messages("patternComplete").get(0);
+        assertThat(result.path("monsterHp").asInt()).isEqualTo(985);
+        assertThat(result.path("ownBurnDamage").asInt()).isZero();
+        assertThat(result.path("partnerBurnDamage").asInt()).isZero();
+    }
     @Test void oldBattleAndInvalidBoardCannotOverwritePreviewOrResolve() {
         start("Pivot");
         room.onGrid(host.session,board(1,21,11).put("nodeId",99));

@@ -41,8 +41,14 @@ public class ShopManager : MonoBehaviour
         title.text = "상점";
         title.color = new Color(1f, 0.85f, 0.3f);
 
-        goldText = FindOrCreateText(canvas, "GoldText", new Vector2(0.75f, 0.92f), new Vector2(0.98f, 0.99f), 50, TextAnchor.MiddleRight);
+        var goldMin = new Vector2(0.7f, 0.92f);
+        var goldMax = new Vector2(0.91f, 0.99f);
+        goldText = FindOrCreateText(canvas, "GoldText", goldMin, goldMax, 50, TextAnchor.MiddleRight);
+        UIBuilder.SetAnchors(goldText.rectTransform, goldMin, goldMax);
         goldText.color = new Color(1f, 0.85f, 0.3f);
+        goldText.resizeTextForBestFit = true;
+        goldText.resizeTextMinSize = 28;
+        goldText.resizeTextMaxSize = 50;
 
         itemContainer = FindOrCreateRect(canvas, "ItemContainer", new Vector2(0.1f, 0.15f), new Vector2(0.9f, 0.85f));
 
@@ -70,8 +76,9 @@ public class ShopManager : MonoBehaviour
         if (blockPool.Length > 0)
             for (int i = 0; i < cardCount; i++)
             {
-                cardOffers.Add(blockPool[Random.Range(0, blockPool.Length)]);
-                cardColorIDs.Add(Random.Range(BlockColors.MinEffect, BlockColors.MaxEffect + 1));
+                var prefab = blockPool[Random.Range(0, blockPool.Length)];
+                cardOffers.Add(prefab);
+                cardColorIDs.Add(CharacterBuilds.RollOfferColor(Run.stats.character, prefab.name));
             }
 
         //--- 2026-06-23 유물은 엘리트 몹에서만 획득. 상점에서는 유물 판매 안 함
@@ -171,6 +178,7 @@ public class ShopManager : MonoBehaviour
             brt.sizeDelta = Vector2.zero;
 
             btnGO.GetComponent<Image>().color = new Color(0.3f, 0.65f, 0.3f);
+            DungeonButtonSkin.Apply(btnGO.GetComponent<Button>());
             btnGO.GetComponent<Button>().onClick.AddListener(() => onBuy());
 
             CreateChildText(btnGO.transform, "Label", Vector2.zero, Vector2.one, "구매", 30, Color.white);
@@ -221,6 +229,7 @@ public class ShopManager : MonoBehaviour
         rt.anchoredPosition = Vector2.zero;
         rt.sizeDelta = Vector2.zero;
         go.GetComponent<Image>().color = new Color(0.4f, 0.4f, 0.4f);
+        DungeonButtonSkin.Apply(go.GetComponent<Button>());
         go.GetComponent<Button>().onClick.AddListener(() => SceneManager.LoadScene("MapScene"));
         CreateChildText(go.transform, "Label", Vector2.zero, Vector2.one, "나가기", 40, Color.white);
     }

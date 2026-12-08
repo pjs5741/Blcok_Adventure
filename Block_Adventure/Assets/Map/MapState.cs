@@ -4,6 +4,9 @@ using UnityEngine;
 [System.Serializable]
 public class MapState
 {
+    public const int CurrentGenerationVersion = 1;
+    public int generationVersion;
+
     public List<MapNode> nodes = new List<MapNode>();
     public int currentNodeId = -1;  // -1 = 아직 아무 노드도 안 들어감
     public HashSet<int> completedNodeIds = new HashSet<int>();
@@ -40,10 +43,11 @@ public class MapState
         return GenerateRandom(System.Environment.TickCount, includeMirrorGuardian: true);
     }
 
-    public static MapState GenerateRandom(int seed, bool includeMirrorGuardian = false)
+    public static MapState GenerateRandom(int seed, bool includeMirrorGuardian = false,
+        int generationVersion = CurrentGenerationVersion)
     {
         var rng = new System.Random(seed);
-        var s = new MapState();
+        var s = new MapState { generationVersion = generationVersion };
         s.seed = seed;   //--- 2026-07-01 세이브 재현용
 
         const int numLayers = 7;            // 0 = Start, numLayers-1 = Boss
@@ -88,6 +92,7 @@ public class MapState
 
         // 4) 노드 타입 배정
         AssignTypes(s, layerNodeIds, rng, bossLayer);
+        if (generationVersion >= CurrentGenerationVersion) ApplyEncounterLimits(s, rng, bossLayer);
 
         if (includeMirrorGuardian)
         {
@@ -107,6 +112,44 @@ public class MapState
         }
 
         return s;
+    }
+
+    static (int map, int route) EncounterLimit(NodeType type) => type switch
+    {
+        NodeType.Battle => (10, 4),
+        NodeType.Event => (3, 2),
+        NodeType.Elite => (2, 1),
+        _ => (int.MaxValue, int.MaxValue)
+    };
+
+    static void ApplyEncounterLimits(MapState state, System.Random rng, int bossLayer)
+    {
+        NodeType[] tracked = { NodeType.Battle, NodeType.Event, NodeType.Elite };
+        int[] totals = new int[tracked.Length];
+        int[,] mostOnRoute = new int[state.nodes.Count, tracked.Length];
+
+        // Node IDs increase by layer. At each merge keep the maximum over all incoming routes.
+        foreach (var node in state.nodes)
+        {
+            var encounter = node.type == NodeType.Start ? NodeType.Battle : node.type;
+            int kind = System.Array.IndexOf(tracked, encounter);
+            if (kind >= 0)
+            {
+                var limit = EncounterLimit(encounter);
+                if (totals[kind] >= limit.map || mostOnRoute[node.id, kind] >= limit.route)
+                {
+                    int restChance = node.layer == bossLayer - 1 ? 80 : 50;
+                    node.type = rng.Next(100) < restChance ? NodeType.Rest : NodeType.Shop;
+                    kind = -1;
+                }
+                else totals[kind]++;
+            }
+
+            foreach (int next in node.nextNodeIds)
+                for (int i = 0; i < tracked.Length; i++)
+                    mostOnRoute[next, i] = Mathf.Max(mostOnRoute[next, i],
+                        mostOnRoute[node.id, i] + (i == kind ? 1 : 0));
+        }
     }
 
     // 두 레이어를 교차 없이(monotonic) 잇는다. 모든 부모는 자식 1개 이상, 모든 자식은 부모 1개 이상 보장.

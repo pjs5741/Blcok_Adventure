@@ -17,6 +17,27 @@ public static class CharacterBuilds
     static readonly int[] AdventurerColors = { 1, 4, 1, 4, 1, 4, 1, 4 };
     static readonly int[] SmithColors = { 1, BlockColors.Charge, 4, BlockColors.Charge, 1, 4, 1, 4 };
     static readonly int[] AlchemistColors = { 1, 3, 1, 2, 4, 3, 1, 2 };
+    static readonly int[] AdventurerOffers = { 1, 4, 5 };
+    static readonly int[] SmithOffers = { 1, 4, 5, BlockColors.Charge };
+    static readonly int[] AlchemistOffers = { 1, 2, 3, 4, 5 };
+
+    static int[] OfferColors(PlayerCharacter character) => character switch
+    {
+        PlayerCharacter.Smith => SmithOffers,
+        PlayerCharacter.Alchemist => AlchemistOffers,
+        _ => AdventurerOffers
+    };
+
+    public static bool CanOfferColor(PlayerCharacter character, int color) =>
+        color == BlockColors.LineCutter || System.Array.IndexOf(OfferColors(character), color) >= 0;
+
+    public static int RollOfferColor(PlayerCharacter character, string shape)
+    {
+        if (shape == BlockColors.LineCutterShape && Random.value < 0.35f)
+            return BlockColors.LineCutter;
+        var pool = OfferColors(character);
+        return pool[Random.Range(0, pool.Length)];
+    }
 
     public static string Name(PlayerCharacter character) => character switch
     {

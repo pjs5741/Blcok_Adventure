@@ -5,20 +5,15 @@ namespace BlockAdventure.Tests
     public class MonsterStatusEffectsTests
     {
         [Test]
-        public void PoisonAndBurnRemainSeparateAndFollowApplicationOrder()
+        public void EachPhaseReadsItsOwnStatusDamage()
         {
             var effects = new MonsterStatusEffects();
             effects.AddBurn(20);
             effects.AddPoison(60);
             effects.AddBurn(5);
 
-            var ticks = effects.GetTicks();
-
-            Assert.That(ticks.Length, Is.EqualTo(2));
-            Assert.That(ticks[0].Kind, Is.EqualTo(DamageKind.Burn));
-            Assert.That(ticks[0].Amount, Is.EqualTo(25));
-            Assert.That(ticks[1].Kind, Is.EqualTo(DamageKind.Poison));
-            Assert.That(ticks[1].Amount, Is.EqualTo(60));
+            Assert.That(effects.GetTick(DamageKind.Poison).Amount, Is.EqualTo(60));
+            Assert.That(effects.GetTick(DamageKind.Burn).Amount, Is.EqualTo(25));
         }
 
         [Test]
@@ -26,8 +21,8 @@ namespace BlockAdventure.Tests
         {
             var effects = new MonsterStatusEffects();
             effects.AddPoison(60);
-            effects.GetTicks();
-            effects.GetTicks();
+            effects.GetTick(DamageKind.Poison);
+            effects.GetTick(DamageKind.Poison);
 
             Assert.That(effects.PoisonStacks, Is.EqualTo(60));
             effects.Consume(DamageKind.Poison);
@@ -35,7 +30,7 @@ namespace BlockAdventure.Tests
         }
 
         [Test]
-        public void EachEffectDecaysIndependently()
+        public void PoisonDecaysByOneAndBurnDischargesEntirely()
         {
             var effects = new MonsterStatusEffects();
             effects.AddPoison(2);
@@ -46,7 +41,7 @@ namespace BlockAdventure.Tests
             Assert.That(effects.PoisonStacks, Is.EqualTo(1));
             Assert.That(effects.BurnStacks, Is.EqualTo(3));
             effects.Consume(DamageKind.Burn);
-            Assert.That(effects.BurnStacks, Is.EqualTo(2));
+            Assert.That(effects.BurnStacks, Is.Zero);
         }
 
         [Test]
@@ -58,10 +53,7 @@ namespace BlockAdventure.Tests
             effects.Consume(DamageKind.Poison);
             effects.AddPoison(3);
 
-            var ticks = effects.GetTicks();
-
-            Assert.That(ticks[0].Kind, Is.EqualTo(DamageKind.Burn));
-            Assert.That(ticks[1].Kind, Is.EqualTo(DamageKind.Poison));
+            Assert.That(effects.BurnOrder, Is.LessThan(effects.PoisonOrder));
         }
 
         [Test]
@@ -73,8 +65,8 @@ namespace BlockAdventure.Tests
 
             effects.Clear();
 
-            Assert.That(effects.HasDamage, Is.False);
-            Assert.That(effects.GetTicks(), Is.Empty);
+            Assert.That(effects.GetTick(DamageKind.Poison).Amount, Is.Zero);
+            Assert.That(effects.GetTick(DamageKind.Burn).Amount, Is.Zero);
             Assert.That(effects.PoisonOrder, Is.EqualTo(-1));
             Assert.That(effects.BurnOrder, Is.EqualTo(-1));
             effects.AddBurn(1);
@@ -89,7 +81,8 @@ namespace BlockAdventure.Tests
             effects.AddBurn(-10);
             effects.Consume(DamageKind.Poison);
 
-            Assert.That(effects.GetTicks(), Is.Empty);
+            Assert.That(effects.GetTick(DamageKind.Poison).Amount, Is.Zero);
+            Assert.That(effects.GetTick(DamageKind.Burn).Amount, Is.Zero);
             Assert.That(effects.PoisonOrder, Is.EqualTo(-1));
             Assert.That(effects.BurnOrder, Is.EqualTo(-1));
         }
@@ -108,43 +101,4 @@ namespace BlockAdventure.Tests
         }
     }
 
-    public class CoopDamagePlanTests
-    {
-        [Test]
-        public void SubmittedTotalContainsEachIndividualHitExactlyOnce()
-        {
-            var plan = new CoopDamagePlan(10, new[]
-            {
-                new DamageTick(DamageKind.Poison, 60),
-                new DamageTick(DamageKind.Burn, 20)
-            });
-
-            Assert.That(plan.TotalDamage, Is.EqualTo(90));
-            Assert.That(plan.Hits.Count, Is.EqualTo(3));
-            Assert.That(plan.Hits[0].Amount, Is.EqualTo(10));
-            Assert.That(plan.Hits[1].Kind, Is.EqualTo(DamageKind.Poison));
-            Assert.That(plan.Hits[1].Amount, Is.EqualTo(60));
-            Assert.That(plan.Hits[2].Kind, Is.EqualTo(DamageKind.Burn));
-            Assert.That(plan.Hits[2].Amount, Is.EqualTo(20));
-        }
-
-        [Test]
-        public void PoisonOnlyTurnDoesNotInventAWeaponAttack()
-        {
-            var plan = new CoopDamagePlan(0, new[] { new DamageTick(DamageKind.Poison, 60) });
-
-            Assert.That(plan.TotalDamage, Is.EqualTo(60));
-            Assert.That(plan.Hits.Count, Is.EqualTo(1));
-            Assert.That(plan.Hits[0].Kind, Is.EqualTo(DamageKind.Poison));
-        }
-
-        [Test]
-        public void HugeDamageUsesTheSameBoundedTotalForSubmissionAndPlayback()
-        {
-            var plan = new CoopDamagePlan(int.MaxValue - 10, new[] { new DamageTick(DamageKind.Burn, 30) });
-
-            Assert.That(plan.TotalDamage, Is.EqualTo(int.MaxValue));
-            Assert.That(plan.Hits[1].Amount, Is.EqualTo(10));
-        }
-    }
 }

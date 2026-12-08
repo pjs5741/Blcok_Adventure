@@ -46,6 +46,24 @@ namespace BlockAdventure.Tests
             }
         }
 
+        [Test]
+        public void DungeonButtonsKeepTheirHitAreaAndKeywordLinksStayUnframed()
+        {
+            var button = UIBuilder.Button(_root, "TestButton", "시작", 28, null, Color.gray);
+            var link = UIBuilder.Button(_root, "TestKeyword", "일회성", 28, null, Color.clear);
+            var frame = button.transform.Find("ButtonFrame").GetComponent<Image>();
+            Assert.That(button.GetComponent<Image>().type, Is.EqualTo(Image.Type.Sliced));
+            Assert.That(button.GetComponent<Image>().sprite.border.x, Is.Positive);
+            Assert.That(frame.raycastTarget, Is.False);
+            Assert.That(link.transform.Find("ButtonFrame"), Is.Null);
+            foreach (Vector2 size in Sizes)
+            {
+                Resize(size);
+                AssertAnchored((RectTransform)frame.transform);
+                Assert.That(frame.rectTransform.rect.size, Is.EqualTo(((RectTransform)button.transform).rect.size));
+            }
+        }
+
         [TestCase(0)]
         [TestCase(1)]
         [TestCase(4)]

@@ -38,16 +38,13 @@ namespace BlockAdventure.Tests
         {
             _monster.ApplyPoison(60);
             _monster.ApplyBurn(20);
-            var ticks = _monster.PrepareCoopDotTurn();
-
-            _monster.PlayCoopDot(ticks[0]);
+            _monster.PlayCoopDot(_monster.PrepareStatusDamage(DamageKind.Poison));
             Assert.That(_monster.CurrentHp, Is.EqualTo(40));
-            _monster.PlayCoopDot(ticks[1]);
+            _monster.PlayCoopDot(_monster.PrepareStatusDamage(DamageKind.Burn));
             Assert.That(_monster.CurrentHp, Is.EqualTo(20));
 
-            var nextTurn = _monster.PrepareCoopDotTurn();
-            Assert.That(nextTurn[0].Amount, Is.EqualTo(59));
-            Assert.That(nextTurn[1].Amount, Is.EqualTo(19));
+            Assert.That(_monster.PrepareStatusDamage(DamageKind.Poison).Amount, Is.EqualTo(59));
+            Assert.That(_monster.PrepareStatusDamage(DamageKind.Burn).Amount, Is.Zero);
             Assert.That(_monster.IsDead, Is.False);
             yield break;
         }

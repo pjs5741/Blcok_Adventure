@@ -8,8 +8,6 @@ public sealed class MonsterStatusEffects
     public int BurnOrder { get; private set; } = -1;
     int _sequence;
 
-    public bool HasDamage => PoisonStacks > 0 || BurnStacks > 0;
-
     public void AddPoison(int stacks)
     {
         if (stacks <= 0) return;
@@ -24,14 +22,12 @@ public sealed class MonsterStatusEffects
         BurnStacks = (int)Math.Min(int.MaxValue, (long)BurnStacks + stacks);
     }
 
-    public DamageTick[] GetTicks()
+    public DamageTick GetTick(DamageKind kind) => new DamageTick(kind, kind switch
     {
-        var poison = new DamageTick(DamageKind.Poison, PoisonStacks);
-        var burn = new DamageTick(DamageKind.Burn, BurnStacks);
-        if (PoisonStacks == 0) return BurnStacks > 0 ? new[] { burn } : Array.Empty<DamageTick>();
-        if (BurnStacks == 0) return new[] { poison };
-        return PoisonOrder < BurnOrder ? new[] { poison, burn } : new[] { burn, poison };
-    }
+        DamageKind.Poison => PoisonStacks,
+        DamageKind.Burn => BurnStacks,
+        _ => 0
+    });
 
     public void Consume(DamageKind kind)
     {
@@ -42,8 +38,8 @@ public sealed class MonsterStatusEffects
                 if (PoisonStacks == 0) PoisonOrder = -1;
                 break;
             case DamageKind.Burn:
-                BurnStacks = Math.Max(0, BurnStacks - 1);
-                if (BurnStacks == 0) BurnOrder = -1;
+                BurnStacks = 0;
+                BurnOrder = -1;
                 break;
         }
     }

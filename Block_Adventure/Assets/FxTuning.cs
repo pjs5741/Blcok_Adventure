@@ -52,9 +52,6 @@ public class FxTuning : ScriptableObject
 
     [Header("페이드 (확 사라짐 → 보간)")]
     public float blindFadeDuration = 0.45f;    // 은폐 적용/해제 페이드
-    public float freezeFadeDuration = 0.45f;   // 얼음 틴트 페이드
-    public Color freezeTint = new Color(0.55f, 0.8f, 1f);   // 얼음 색 (원래 색과 혼합)
-    [Range(0f, 1f)] public float freezeTintStrength = 0.65f; // 얼음 색 혼합 비율
 
     [Header("인텐트 예고 마커 (텔레그래프)")]
     public Color devourMarkColor = new Color(0.45f, 0.75f, 0.3f, 0.4f);    // 먹힐 칸 — 점액 연두
@@ -66,7 +63,7 @@ public class FxTuning : ScriptableObject
     public float devourSwirlTurns = 1.2f;                    // 나선 회전 바퀴 수
     public float devourSelfSpin = 720f;                      // 블록 자체 회전(도)
     public float devourStagger = 0.05f;                      // 블록별 시작 지연(차례로 빨려듦)
-    public Vector2 devourMouthOffset = new Vector2(0f, 3f);  // 몬스터 기준 입 위치 오프셋
+    public Vector2 devourMouthOffset = new Vector2(0.69f, -0.25f); // 입 벌린 슬라임 스프라이트의 로컬 좌표
     public float devourGulpScale = 1.15f;                    // 꿀꺽 순간 몸 부풀기 배율
     public float devourGulpDuration = 0.35f;                 // 꿀꺽 연출 시간
 

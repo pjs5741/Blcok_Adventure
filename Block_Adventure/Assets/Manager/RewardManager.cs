@@ -33,6 +33,11 @@ public class RewardManager : MonoBehaviour
         Instance = this;
         Init();
 
+        DungeonButtonSkin.Apply(blockCardButton);
+        DungeonButtonSkin.Apply(relicButton);
+        DungeonButtonSkin.Apply(skipButton);
+        foreach (var card in rewardCards) DungeonButtonSkin.Apply(card.GetComponent<Button>());
+
         blockCardButton.onClick.AddListener(ClickBlockButton);
         relicButton.onClick.AddListener(ClickRelicButton);
         skipButton.onClick.AddListener(ClickSkipButton);
@@ -153,8 +158,7 @@ public class RewardManager : MonoBehaviour
         {
             GameObject prefab = RollShape(shapes);
             if (prefab == null) continue;
-            int colorID = prefab.name == BlockColors.LineCutterShape && Random.value < 0.35f
-                ? BlockColors.LineCutter : Random.Range(BlockColors.MinEffect, BlockColors.MaxEffect + 1);
+            int colorID = CharacterBuilds.RollOfferColor(Run.stats.character, prefab.name);
             rewardCards[i].Setup(prefab, colorID);
         }
 

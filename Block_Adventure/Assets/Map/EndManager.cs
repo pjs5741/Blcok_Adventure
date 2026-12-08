@@ -77,6 +77,7 @@ public class EndManager : MonoBehaviour
         rt.anchoredPosition = Vector2.zero;
         rt.sizeDelta = Vector2.zero;
         go.GetComponent<Image>().color = bgColor;
+        DungeonButtonSkin.Apply(go.GetComponent<Button>());
         go.GetComponent<Button>().onClick.AddListener(() => onClick());
 
         GameObject lbl = new GameObject("Label", typeof(RectTransform), typeof(Text));

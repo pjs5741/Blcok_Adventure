@@ -73,7 +73,7 @@ namespace BlockAdventure.Tests
                 Assert.That(condition(),Is.True,role+": "+currentCase+" "+label);
             }
             bool done=false;
-            IEnumerator Sync() { yield return controller.SynchronizeTurn(Array.Empty<DamageTick>()); done=true; }
+            IEnumerator Sync() { yield return controller.SynchronizeTurn(); done=true; }
             void Populate()
             {
                 for(int x=0;x<_grid.data.width;x++) for(int y=0;y<_grid.data.height;y++)
@@ -103,13 +103,14 @@ namespace BlockAdventure.Tests
                     if(host) client.MapSelect(index+1,true,currentCase=="Enrage"?100:3200,1,1,new[]{intent});
                     yield return Until(()=>nodeReceived,"goNode");
                     Populate();
-                    var type=currentCase=="Devour"?NodeType.Battle:currentCase=="GravityShift"||currentCase=="GravityShiftRight"||currentCase=="Freeze"?NodeType.Elite:NodeType.Boss;
+                    var type=currentCase=="Devour"?NodeType.Battle:currentCase=="GravityShift"||currentCase=="GravityShiftRight"||currentCase=="Freeze"||currentCase=="Dispel"||currentCase=="SelfCleanse"?NodeType.Elite:NodeType.Boss;
                     _monster.gameObject.SetActive(true);
                     _monster.SetProfile(MonsterRegistry.GetForNode(type,1)); _monster.Init();
                     _monster.SetMaxHp(CoopSession.MonsterMaxHp);
                     Run.stats.shieldStacks=0; Run.stats.buffAttack=0;
                     _monster.CleanseSelf();
                     if(currentCase=="SelfCleanse") { _monster.ApplyPoison(3); _monster.ApplyBurn(2); }
+                    if(currentCase=="RowAttack") { _monster.ApplyPoison(3); _monster.ApplyBurn(8); }
                     if(currentCase=="Dispel") Run.stats.buffAttack=5;
                     if(currentCase=="Shield") Run.stats.shieldStacks=host ? 12 : 17;
                     if(currentCase=="Guardian" && host) _monster.AddAttackDelay(1);
@@ -151,7 +152,7 @@ namespace BlockAdventure.Tests
                         Assert.That(controller.Failed,Is.False);
                         Assert.That(lastResolve,Is.Not.Null);
                         Assert.That(lastResolve.turnId,Is.EqualTo(turn));
-                        Assert.That(_monster.CurrentHp,Is.EqualTo(lastResolve.monsterHp));
+                        Assert.That(_monster.CurrentHp,Is.EqualTo(lastComplete?.monsterHp ?? lastResolve.monsterHp));
                         if (index == 0 && turn == 1)
                         {
                             const string hostMessage = "방장: <b>왼쪽 줄</b> 먼저!";
@@ -183,6 +184,13 @@ namespace BlockAdventure.Tests
                         if(turn==1)
                         {
                             if(currentCase=="Pivot") { Assert.That(_grid.data.width,Is.EqualTo(21)); Assert.That(lastComplete.partnerGridWidth,Is.EqualTo(21)); }
+                            if (currentCase == "RowAttack")
+                            {
+                                Assert.That(lastResolve.monsterHp, Is.EqualTo(CoopSession.MonsterMaxHp - 6));
+                                Assert.That(lastComplete.monsterHp, Is.EqualTo(lastResolve.monsterHp - 16));
+                                Assert.That(_monster.PrepareStatusDamage(DamageKind.Poison).Amount, Is.EqualTo(2));
+                                Assert.That(_monster.PrepareStatusDamage(DamageKind.Burn).Amount, Is.Zero);
+                            }
                             if(currentCase=="RowAttack"||currentCase=="ConvertBlocks")
                                 Assert.That(_grid.GetComponentsInChildren<BlockColor>().Any(c=>c.colorID==99),Is.True);
                             if(currentCase=="GravityShift"||currentCase=="GravityShiftRight")
