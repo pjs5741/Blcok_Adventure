@@ -8,7 +8,10 @@ public class FloatingDamage : MonoBehaviour
     private TextMesh _tm;
     private Color _color;
 
-    public static void Spawn(Vector3 worldPos, float amount, Color color)
+    public static void Spawn(Vector3 worldPos, float amount, Color color) =>
+        SpawnLabel(worldPos, Mathf.RoundToInt(amount).ToString(), color);
+
+    public static void SpawnLabel(Vector3 worldPos, string value, Color color, float size = Tuning.DamagePopupSize)
     {
         var go = new GameObject("DmgPopup");
         go.transform.position = worldPos;
@@ -16,9 +19,9 @@ public class FloatingDamage : MonoBehaviour
         var tm = go.AddComponent<TextMesh>();
         var font = UIFont.Regular;
         if (font != null) tm.font = font;
-        tm.text = Mathf.RoundToInt(amount).ToString();
+        tm.text = value;
         tm.fontSize = 48;
-        tm.characterSize = Tuning.DamagePopupSize;
+        tm.characterSize = size;
         tm.anchor = TextAnchor.MiddleCenter;
         tm.alignment = TextAlignment.Center;
         tm.color = color;

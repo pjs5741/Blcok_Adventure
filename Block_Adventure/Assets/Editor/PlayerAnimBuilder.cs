@@ -32,6 +32,7 @@ public static class PlayerAnimBuilder
         new Def("player_heavy",  "Player_HeavyAttack", "heavyAttack", 12, false),
         new Def("player_hit",    "Player_Hit",         "hit",         12, false),
         new Def("player_jump",   "Player_Jump",        "jump",        12, false),
+        new Def("player_guard",  "Player_Guard",       "guard",       12, false),
     };
 
     [MenuItem("Build/Player Anim (1) 클립+컨트롤러 생성")]
@@ -48,11 +49,11 @@ public static class PlayerAnimBuilder
         controller.AddParameter("hit", AnimatorControllerParameterType.Trigger);
         controller.AddParameter("knockBack", AnimatorControllerParameterType.Trigger);
         controller.AddParameter("jump", AnimatorControllerParameterType.Trigger);
+        controller.AddParameter("guard", AnimatorControllerParameterType.Trigger);
 
         var sm = controller.layers[0].stateMachine;
         var states = new Dictionary<string, AnimatorState>();
         var idleSprites = LoadSprites($"{Dir}/player_idle.png");
-        var attackSprites = LoadSprites($"{Dir}/player_attack.png");
 
         foreach (var d in Defs)
         {
@@ -62,7 +63,6 @@ public static class PlayerAnimBuilder
             {
                 Sprite recovery = d.file switch
                 {
-                    "player_attack" or "player_heavy" when attackSprites.Length > 1 => attackSprites[1],
                     "player_jump" when sprites.Length > 2 => sprites[2],
                     "player_hit" when sprites.Length > 1 => sprites[1],
                     _ => idleSprites[0]
@@ -94,6 +94,48 @@ public static class PlayerAnimBuilder
 
         AssetDatabase.SaveAssets();
         Debug.Log("✅ Player 클립+컨트롤러 생성 완료 → 이어서 Build/Player Anim (2) 실행 (GameScene 열고)");
+    }
+
+    [MenuItem("Build/Player Anim 방어 클립 적용")]
+    public static void InstallGuard()
+    {
+        const string spritePath = Dir + "/player_guard.png";
+        const string clipPath = Dir + "/player_guard.anim";
+        ImportSliced(spritePath);
+        var sprites = LoadSprites(spritePath);
+        var idle = LoadSprites(Dir + "/player_idle.png").First();
+        if (sprites.Length == 0) throw new System.InvalidOperationException("방어 스프라이트가 없습니다.");
+        var clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(clipPath);
+        var newClip = MakeClip(sprites.Concat(new[] { idle, idle }).ToArray(), 12, false);
+        if (clip == null)
+        {
+            clip = newClip;
+            AssetDatabase.CreateAsset(clip, clipPath);
+        }
+        else
+        {
+            newClip.name = clip.name;
+            EditorUtility.CopySerialized(newClip, clip);
+            Object.DestroyImmediate(newClip);
+        }
+
+        var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
+        var machine = controller.layers[0].stateMachine;
+        if (!controller.parameters.Any(parameter => parameter.name == "guard"))
+            controller.AddParameter("guard", AnimatorControllerParameterType.Trigger);
+        var state = machine.states.Select(child => child.state).FirstOrDefault(item => item.name == "Player_Guard");
+        if (state == null)
+        {
+            state = machine.AddState("Player_Guard");
+            AddAnyTransition(machine, state, "guard");
+            var back = state.AddTransition(machine.defaultState);
+            back.hasExitTime = true;
+            back.exitTime = 1f;
+            back.duration = 0f;
+        }
+        state.motion = clip;
+        EditorUtility.SetDirty(state);
+        AssetDatabase.SaveAssets();
     }
 
     [MenuItem("Build/Player Anim (2) 씬 Player에 적용")]

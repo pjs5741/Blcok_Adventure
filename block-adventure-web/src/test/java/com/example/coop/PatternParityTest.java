@@ -20,7 +20,10 @@ class PatternParityTest {
         room.startByHost(host.session); room.onNodeDone(host.session); room.onNodeDone(guest.session);
     }
     void start(String intent) {
-        var m=json.createObjectNode().put("nodeId",1).put("monsterHp",1000).put("attackInterval",1);
+        start(intent, 1);
+    }
+    void start(String intent, int attackInterval) {
+        var m=json.createObjectNode().put("nodeId",1).put("monsterHp",1000).put("attackInterval",attackInterval);
         m.putArray("intentPool").add(intent);
         room.onMapSelect(host.session,m);
     }
@@ -54,22 +57,27 @@ class PatternParityTest {
         assertThat(host.messages("grid").get(0).path("partnerGridHeight").asInt()).isEqualTo(21);
         ready(turn(2),turn(2)); assertThat(host.messages("resolve")).hasSize(2);
     }
-    @Test void shieldsDelaySharedAttackAndOnlyOnePlayerPays() {
-        start("Pivot"); ready(turn(1).put("shieldStacks",10),turn(1).put("shieldStacks",20));
+    @Test void shieldsSpendWholeGroupsForBothPlayersBeforeAttackIsDue() {
+        start("Pivot", 3); ready(turn(1).put("shieldStacks",9),turn(1).put("shieldStacks",23));
         var h=host.messages("resolve").get(0); var g=guest.messages("resolve").get(0);
         assertThat(h.path("intent").asText()).isEqualTo("None");
         assertThat(h.path("nextIntent").asText()).isEqualTo("Pivot");
-        assertThat(h.path("shieldSpent").asInt()).isEqualTo(10);
-        assertThat(g.path("shieldSpent").asInt()).isZero();
+        assertThat(h.path("shieldSpent").asInt()).isZero();
+        assertThat(h.path("partnerShieldSpent").asInt()).isEqualTo(20);
+        assertThat(g.path("shieldSpent").asInt()).isEqualTo(20);
+        assertThat(h.path("attackCountdown").asInt()).isEqualTo(4);
         room.onPatternDone(host.session,board(1,11,21)); room.onPatternDone(guest.session,board(1,11,21));
-        ready(turn(2),turn(2)); assertThat(host.messages("resolve").get(1).path("intent").asText()).isEqualTo("Pivot");
+        ready(turn(2).put("shieldStacks",10),turn(2).put("shieldStacks",13));
+        assertThat(host.messages("resolve").get(1).path("attackCountdown").asInt()).isEqualTo(5);
+        assertThat(host.messages("resolve").get(1).path("shieldSpent").asInt()).isEqualTo(10);
+        assertThat(host.messages("resolve").get(1).path("partnerShieldSpent").asInt()).isEqualTo(10);
     }
-    @Test void guardianDelayWorksBeforeShieldConsumption() {
+    @Test void guardianDelayStacksWithShieldDelay() {
         start("RowAttack"); ready(turn(1).put("attackDelay",1).put("shieldStacks",10),turn(1));
         var r=host.messages("resolve").get(0);
         assertThat(r.path("intent").asText()).isEqualTo("None");
-        assertThat(r.path("shieldSpent").asInt()).isZero();
-        assertThat(r.path("attackCountdown").asInt()).isEqualTo(1);
+        assertThat(r.path("shieldSpent").asInt()).isEqualTo(10);
+        assertThat(r.path("attackCountdown").asInt()).isEqualTo(2);
     }
     @Test void devourGrowthUsesBothBoardsExactlyOnce() {
         start("Devour"); ready(turn(1),turn(1));

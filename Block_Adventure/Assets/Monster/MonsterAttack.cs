@@ -16,17 +16,22 @@ public sealed class MonsterAttack
 
     public IEnumerator Execute(string attackStateName, string castStateName)
     {
-        bool castIntent = IsCastIntent(_monster.CurrentIntent);
+        MonsterIntent intent = _monster.CurrentIntent;
+        bool castIntent = IsCastIntent(intent);
         AudioManager.PlayMonster(castIntent ? GameSound.MonsterCast : GameSound.MonsterAttack, _monster.gameObject.name);
 
-        if (_monster.CurrentIntent == MonsterIntent.Mirror)
+        if (intent == MonsterIntent.Mirror)
         {
             yield return _monster.CastMirror(GameManager.Instance.blockGrid);
         }
-        else if (_monster.CurrentIntent == MonsterIntent.Pivot)
+        else if (intent == MonsterIntent.Pivot)
         {
             yield return JumpStrike(attackStateName);
-            GameManager.Instance.blockGrid.ApplyPivot(3);
+            var grid = GameManager.Instance.blockGrid;
+            if (_monster.UsesPivotTrial)
+                yield return _monster.StartPivotTrial(grid);
+            else
+                grid.ApplyPivot(3);
         }
         else
         {
@@ -34,12 +39,14 @@ public sealed class MonsterAttack
             if (!castIntent) _animator.SetTrigger("basicAttack");
             yield return WaitForAttackProgress(castPlayed ? castStateName : attackStateName, 0.5f);
             ApplyIntent(GameManager.Instance.blockGrid);
+            yield return WaitForAttackProgress(castPlayed ? castStateName : attackStateName, 0.94f);
         }
 
+        _monster.RecordUsedIntent(intent);
         // 판 변경/삼키기가 끝나기 전에 다음 패턴 예고를 덮어쓰지 않는다.
         yield return new WaitWhile(() => GameManager.Instance.blockGrid.IsBusy || _monster.IsAppearanceAnimating);
         // 협동의 다음 인텐트와 예고 칸은 서버 응답으로만 갱신한다.
-        if (!CoopSession.Active && !_monster.IsDead) _monster.PickIntent();
+        if (!CoopSession.Active && !_monster.IsDead && _monster.PivotTrialTurns == 0) _monster.PickIntent();
     }
 
     void ApplyIntent(BlockGrid grid)

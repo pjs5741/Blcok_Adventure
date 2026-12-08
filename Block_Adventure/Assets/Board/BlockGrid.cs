@@ -5,6 +5,9 @@ using Random = UnityEngine.Random;
 
 public partial class BlockGrid : MonoBehaviour
 {
+    public const int BoardWidth = 11;
+    public const int BoardHeight = 21;
+
     public GridData data;
     public BlockSpawner spawner;
 
@@ -25,7 +28,7 @@ public partial class BlockGrid : MonoBehaviour
 
     void Awake()
     {
-        data = new GridData(11, 21);
+        data = new GridData(BoardWidth, BoardHeight);
         spawner = FindFirstObjectByType<BlockSpawner>();
         //--- 2026-07-01 Player 미배치 시 크래시 방지 (없으면 기본 스탯으로 폴백)
         var player = FindFirstObjectByType<Player>();
@@ -49,9 +52,23 @@ public partial class BlockGrid : MonoBehaviour
                 if (data.gridArray[x, y] != null)
                 {
                     var bc = data.gridArray[x, y].GetComponent<BlockColor>();
-                    snap[x, y] = bc != null ? bc.colorID : 0;
+                    // Timed bombs belong to the encounter that placed them.
+                    snap[x, y] = bc == null ? 0 : bc.colorID == TimeBombID ? BlockColors.Gray : bc.colorID;
                 }
-        Run.gridSnapshot = snap;
+        Run.gridSnapshot = UprightSnapshot(snap);
+    }
+
+    public static int[,] UprightSnapshot(int[,] snapshot)
+    {
+        if (snapshot == null || snapshot.GetLength(0) != BoardHeight ||
+            snapshot.GetLength(1) != BoardWidth)
+            return snapshot;
+
+        var upright = new int[BoardWidth, BoardHeight];
+        for (int x = 0; x < BoardHeight; x++)
+            for (int y = 0; y < BoardWidth; y++)
+                upright[y, BoardHeight - 1 - x] = snapshot[x, y];
+        return upright;
     }
 
     //--- 2026-07-01 협동: 그리드 색을 1차원(row-major, [x + y*width]) 배열로 평탄화 — 상대 미니뷰 전송용.
@@ -83,7 +100,7 @@ public partial class BlockGrid : MonoBehaviour
     public void LoadSnapshot()
     {
         if (Run.gridSnapshot == null) return;
-        int[,] snap = Run.gridSnapshot;
+        int[,] snap = Run.gridSnapshot = UprightSnapshot(Run.gridSnapshot);
         if (snap.GetLength(0) != data.width || snap.GetLength(1) != data.height) return;
 
         for (int x = 0; x < data.width; x++)
@@ -95,6 +112,8 @@ public partial class BlockGrid : MonoBehaviour
                 GameObject block = spawner.SpawnStaticBlock(x, y, colorID, color);
                 block.transform.SetParent(transform);
                 data.gridArray[x, y] = block.transform;
+                if (colorID == TimeBombID)
+                    block.AddComponent<TimeBombBlock>().Init(Tuning.TimeBombTurns);
             }
     }
 

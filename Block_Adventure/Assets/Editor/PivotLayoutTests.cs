@@ -49,6 +49,8 @@ namespace BlockAdventure.Tests
             shown.Add("lineclear");
             shown.Add("match");
             shown.Add("mirror");
+            shown.Add("freeze");
+            shown.Add("timebomb");
             PopulateBoard();
             SceneBackdrop.CreateBattle();
             yield return null;

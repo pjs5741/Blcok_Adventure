@@ -91,7 +91,12 @@ namespace BlockAdventure.Tests
             {
                 string idleCel = bodyHalf.sprite.name;
                 if (recording) yield return Observe(39, "거울 수호자 · 대기");
-                else yield return new WaitForSeconds(0.24f);
+                else
+                {
+                    float deadline = Time.realtimeSinceStartup + 1.0f;
+                    while (bodyHalf.sprite.name == idleCel && Time.realtimeSinceStartup < deadline)
+                        yield return null;
+                }
                 Assert.That(bodyHalf.sprite.name, Does.StartWith("Idle").And.Not.EqualTo(idleCel));
                 Assert.That(_monster.CurrentIntent, Is.EqualTo(MonsterIntent.Mirror));
                 Assert.That(_monster.AdvanceTurnAndCheckAttack(), Is.True);

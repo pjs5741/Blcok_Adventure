@@ -53,10 +53,10 @@ public partial class BlockGrid
 
         // 락 직후 폭탄 자동 폭발 (반경1 AoE) — 줄/색매칭 검사 전에 먼저 처리
         yield return StartCoroutine(ExplodeBombs());
-        yield return ResolveMatches();
+        yield return ResolveMatches(playerPlacement: true);
     }
 
-    IEnumerator ResolveMatches()
+    IEnumerator ResolveMatches(bool playerPlacement = false)
     {
         bool hasEvent;
         comboCount = 0;
@@ -65,7 +65,7 @@ public partial class BlockGrid
         {
             hasEvent = false;
 
-            HashSet<Transform> lineBlocks = GetLineClearBlocks();
+            HashSet<Transform> lineBlocks = GetLineClearBlocks(allowTimeBomb: playerPlacement);
             HashSet<Transform> matchBlocks = GetColorMatchBlocks(data.gridArray);
 
             HashSet<Transform> allToDestroy = new HashSet<Transform>(lineBlocks);
@@ -81,9 +81,13 @@ public partial class BlockGrid
                 AttackContext ctx = new AttackContext { comboCount = comboCount };
 
                 for (int y = 0; y < data.height; ++y)
-                    if (IsLineClearable(y)) ctx.lineClearCount++;
-                if (IsMirrored && ctx.lineClearCount > 0)
-                    GameManager.Instance?.battleManager?.currentMonster?.RegisterMirrorLines(ctx.lineClearCount);
+                    if (IsLineClearable(data.gridArray, y, allowTimeBomb: playerPlacement)) ctx.lineClearCount++;
+                if (ctx.lineClearCount > 0)
+                {
+                    var monster = GameManager.Instance?.battleManager?.currentMonster;
+                    if (IsMirrored) monster?.RegisterMirrorLines(ctx.lineClearCount);
+                    if (playerPlacement && IsPivoted) monster?.RegisterPivotTrialLines(ctx.lineClearCount);
+                }
 
                 ctx.lineMultiplier = GetLineMultiplier(ctx.lineClearCount);
                 ctx.isDoubleHit = (lineBlocks.Count > 0 && matchBlocks.Count > 0);
@@ -117,6 +121,7 @@ public partial class BlockGrid
 
                 foreach (Transform block in lineOnly)
                 {
+                    if (_pivotTrialBlocks.Contains(block)) continue;
                     int icon = GetColorID(block);
                     AddCount(ctx.iconMatchCounts, icon);
                     lineBlockDamage += TallyIcon(icon, perBlock, ref burnFromLine, ref poisonFromLine, ref shieldFromLine);
@@ -152,7 +157,7 @@ public partial class BlockGrid
                 if (ctx.lineClearCount > 0 && !ContextTutorial.WasShown("lineclear"))
                 {
                     int clearY = 0;
-                    for (int y = 0; y < data.height; y++) if (IsLineClearable(y)) { clearY = y; break; }
+                    for (int y = 0; y < data.height; y++) if (IsLineClearable(data.gridArray, y, allowTimeBomb: playerPlacement)) { clearY = y; break; }
                     ContextTutorial.Show("lineclear", new Vector3((data.width - 1) / 2f, clearY, 0f), 3.2f, "줄 클리어!",
                         "컬러 블록이 섞인 가로 한 줄을 꽉 채우면\n회색 블록까지 함께 지워집니다.\n회색 블록만 가득 찬 줄은 사라지지 않습니다.");
                 }
@@ -164,7 +169,9 @@ public partial class BlockGrid
                         Transform block = data.gridArray[x, y];
                         if (block == null || !allToDestroy.Contains(block)) continue;
 
-                        if (GetColorID(block) == GoldBlockID) Run.stats.gold += GoldBlockValue;
+                        int id = GetColorID(block);
+                        if (id == GoldBlockID) Run.stats.gold += GoldBlockValue;
+                        if (id == TimeBombID) ShowBombDefused(block);
                         data.gridArray[x, y] = null;
                         StartCoroutine(AnimateAndDestroy(block));
                     }
@@ -210,7 +217,9 @@ public partial class BlockGrid
             foreach (Vector2Int cell in blastCells)
             {
                 Transform block = data.gridArray[cell.x, cell.y];
-                if (GetColorID(block) == GoldBlockID) Run.stats.gold += GoldBlockValue;
+                int id = GetColorID(block);
+                if (id == GoldBlockID) Run.stats.gold += GoldBlockValue;
+                if (id == TimeBombID) ShowBombDefused(block);
                 data.gridArray[cell.x, cell.y] = null;
                 StartCoroutine(AnimateAndDestroy(block));
             }
@@ -267,13 +276,13 @@ public partial class BlockGrid
     }
 
 
-    HashSet<Transform> GetLineClearBlocks()
+    HashSet<Transform> GetLineClearBlocks(bool allowTimeBomb)
     {
         HashSet<Transform> targetBlocks = new HashSet<Transform>();
 
         for (int y = 0; y < data.height; ++y)
         {
-            if (IsLineClearable(y))
+            if (IsLineClearable(data.gridArray, y, allowTimeBomb))
             {
                 for (int x = 0; x < data.width; ++x)
                 {

@@ -38,7 +38,12 @@ public class BlockHoverTooltip : MonoBehaviour
         {
             var bc = cell.GetComponent<BlockColor>();
             int id = bc != null ? bc.colorID : 0;
-            TooltipUI.Instance.ShowTip(BlockColors.Name(id), BlockColors.Desc(id));
+            string description = BlockColors.Desc(id);
+            if (bc != null && bc.IsFrozen)
+                description += $"\n빙결 {bc.frozenTurns}턴 · 색 매칭 불가, 가로줄로 제거 가능";
+            if (id == BlockGrid.TimeBombID && cell.TryGetComponent<TimeBombBlock>(out var bomb))
+                description += $"\n폭발까지 {bomb.turnsLeft}턴";
+            TooltipUI.Instance.ShowTip(BlockColors.Name(id), description);
             _showing = true;
         }
         else

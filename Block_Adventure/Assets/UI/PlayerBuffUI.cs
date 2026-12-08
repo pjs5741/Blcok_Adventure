@@ -33,7 +33,7 @@ public class PlayerBuffUI : MonoBehaviour
         rect.SetPositionAndRotation(position, Quaternion.identity);
 
         _shield = new CombatStatusBadge(rect, "Buff_Shield", Resources.Load<Sprite>("CombatStatusIcons/Shield"), "방패",
-            $"몬스터가 공격할 때 방패 {Tuning.ShieldPerDelay}개를 소모해 공격을 1턴 지연시킨다.");
+            $"턴에 쌓인 방패를 {Tuning.ShieldPerDelay}개마다 소모해 다음 몬스터 공격을 1턴 지연시킨다.");
         _attack = new CombatStatusBadge(rect, "Buff_Attack", Resources.Load<Sprite>("CombatStatusIcons/Attack"), "공격력 버프",
             "누적된 추가 공격력. 몬스터의 디스펠에 당하면 사라진다.");
         _blind = new CombatStatusBadge(rect, "Debuff_Blind", Resources.Load<Sprite>("IntentIcons/Blind"), "시야 가림",

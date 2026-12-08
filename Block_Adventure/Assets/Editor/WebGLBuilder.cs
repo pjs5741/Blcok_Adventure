@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEngine;
 
 public static class WebGLBuilder
@@ -32,9 +33,32 @@ public static class WebGLBuilder
             options = BuildOptions.None,
         };
 
-        Debug.Log($"WebGL 빌드 시작 → {outputPath} (압축 Disabled)");
-        var report = BuildPipeline.BuildPlayer(opts);
-        Debug.Log($"WebGL 빌드 완료: {report.summary.result} ({report.summary.totalTime})");
+        var previousCodeGeneration = PlayerSettings.GetIl2CppCodeGeneration(NamedBuildTarget.WebGL);
+        bool previousSplash = PlayerSettings.SplashScreen.show;
+#if UNITY_WEBGL
+        var previousOptimization = UnityEditor.WebGL.UserBuildSettings.codeOptimization;
+#endif
+        try
+        {
+            PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.WebGL, Il2CppCodeGeneration.OptimizeSize);
+            PlayerSettings.SplashScreen.show = false;
+#if UNITY_WEBGL
+            UnityEditor.WebGL.UserBuildSettings.codeOptimization = UnityEditor.WebGL.WasmCodeOptimization.DiskSize;
+#endif
+            Debug.Log($"WebGL 빌드 시작 → {outputPath} (압축 Disabled)");
+            var report = BuildPipeline.BuildPlayer(opts);
+            Debug.Log($"WebGL 빌드 완료: {report.summary.result} ({report.summary.totalTime})");
+            if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
+                throw new BuildFailedException($"WebGL build ended with {report.summary.result}");
+        }
+        finally
+        {
+            PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.WebGL, previousCodeGeneration);
+            PlayerSettings.SplashScreen.show = previousSplash;
+#if UNITY_WEBGL
+            UnityEditor.WebGL.UserBuildSettings.codeOptimization = previousOptimization;
+#endif
+        }
     }
 }
 #endif

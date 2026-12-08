@@ -105,7 +105,7 @@ public static class SaveSystem
             for (int y = 0; y < data.gridH; y++)
                 for (int x = 0; x < data.gridW; x++)
                     g[x, y] = data.gridFlat[x + y * data.gridW];
-            Run.gridSnapshot = g;
+            Run.gridSnapshot = BlockGrid.UprightSnapshot(g);
         }
         else Run.gridSnapshot = null;
 

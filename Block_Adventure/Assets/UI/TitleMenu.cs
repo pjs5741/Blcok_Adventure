@@ -60,6 +60,15 @@ public class TitleMenu : MonoBehaviour
         var coop = UIBuilder.Button(canvasGO.transform, "Coop", "협동 (베타)", 46, OnCoop, new Color(0.45f, 0.35f, 0.5f));
         UIBuilder.SetAnchors((RectTransform)coop.transform, new Vector2(0.35f, 0.14f), new Vector2(0.65f, 0.24f));
 
+        var bestiary = UIBuilder.Button(canvasGO.transform, "Bestiary", "몬스터 도감", 32, MonsterBestiaryView.Open,
+            new Color(0.28f, 0.20f, 0.13f));
+        UIBuilder.SetAnchors((RectTransform)bestiary.transform, new Vector2(0.70f, 0.14f), new Vector2(0.88f, 0.24f));
+
+        var version = UIBuilder.Text(canvasGO.transform, "Version", $"v{Application.version}", 22,
+            new Color(0.80f, 0.82f, 0.85f), TextAnchor.LowerRight);
+        version.raycastTarget = false;
+        UIBuilder.SetAnchors(version.rectTransform, new Vector2(0.80f, 0.02f), new Vector2(0.98f, 0.07f));
+
         _canvas = canvasGO.transform;
     }
 

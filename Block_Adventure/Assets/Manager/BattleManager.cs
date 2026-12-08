@@ -33,6 +33,7 @@ public class BattleManager : MonoBehaviour
         IconEffects.Apply(ctx, currentMonster);
 
         float finalDamage = player.stats.EffectiveDamage * ctx.damageMultiplier;
+        if (finalDamage <= 0f) yield break;
 
         //--- 2026-07-21 [테스트] 한방킬: 실제 공격(데미지>0)이면 몹 최대체력만큼 줘서 즉사시킴
         if (DEBUG_ONE_SHOT && finalDamage > 0 && HasLivingMonster()) finalDamage = currentMonster.MaxHp;
@@ -72,6 +73,61 @@ public class BattleManager : MonoBehaviour
         // (기존: return currentMonster != null && currentMonster.gameObject.activeSelf;)
         return currentMonster != null && !currentMonster.IsDead;
     }
+
+    public IEnumerator PlayShieldDelay(int spent, int partnerSpent = 0, Animator partner = null)
+    {
+        var monster = currentMonster;
+        if (monster == null || monster.IsDead) yield break;
+
+        Animator own = spent > 0 && player != null ? player.animator : null;
+        Animator ally = partnerSpent > 0 ? partner : null;
+        bool ownGuard = StartGuard(own);
+        bool allyGuard = StartGuard(ally);
+        const float braceProgress = 0.36f;
+        float elapsed = 0f;
+        while (elapsed < Tuning.AnimWaitGuard &&
+            ((ownGuard && !HasBraced(own, braceProgress)) || (allyGuard && !HasBraced(ally, braceProgress))))
+        {
+            elapsed += Time.deltaTime;
+            yield return null;
+        }
+
+        if (spent > 0 && Run.IsInitialized)
+            Run.stats.shieldStacks = Mathf.Max(0, Run.stats.shieldStacks - spent);
+
+        int turns = spent / Tuning.ShieldPerDelay + partnerSpent / Tuning.ShieldPerDelay;
+        monster.SetAttackCountdown((int)System.Math.Min(int.MaxValue, (long)monster.AttackCountdown + turns));
+        var shieldColor = new Color(0.40f, 0.82f, 1f);
+        var popupOffset = new Vector3(2.5f, 4.6f, 0f);
+        const float popupSize = 0.52f;
+        if (spent > 0 && own != null)
+            FloatingDamage.SpawnLabel(own.transform.position + popupOffset, $"-{spent}", shieldColor, popupSize);
+        if (partnerSpent > 0 && ally != null)
+            FloatingDamage.SpawnLabel(ally.transform.position + popupOffset, $"-{partnerSpent}", shieldColor, popupSize);
+        FloatingDamage.SpawnLabel(monster.transform.position + popupOffset, $"+{turns}턴", shieldColor, popupSize);
+        AudioManager.Play(GameSound.Shield);
+
+        elapsed = 0f;
+        while (elapsed < Tuning.AnimWaitGuard &&
+            ((ownGuard && IsGuarding(own)) || (allyGuard && IsGuarding(ally))))
+        {
+            elapsed += Time.deltaTime;
+            yield return null;
+        }
+    }
+
+    static bool StartGuard(Animator animator)
+    {
+        if (!AnimHelper.HasTrigger(animator, "guard")) return false;
+        animator.SetTrigger("guard");
+        return true;
+    }
+
+    static bool HasBraced(Animator animator, float progress) => IsGuarding(animator) &&
+        animator.GetCurrentAnimatorStateInfo(0).normalizedTime >= progress;
+
+    static bool IsGuarding(Animator animator) => animator != null &&
+        animator.GetCurrentAnimatorStateInfo(0).IsName("Player_Guard");
 
     public IEnumerator ExecuteMonsterAttack()
     {

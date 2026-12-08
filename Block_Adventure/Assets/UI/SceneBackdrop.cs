@@ -1,11 +1,11 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-// MapScene과 GameScene이 같은 던전 키아트를 공유하도록 런타임에 최하단 배경을 만든다.
+// 맵과 전투 장면의 최하단에 던전 배경을 만든다.
 public static class SceneBackdrop
 {
     private const string MapResource = "UI/SceneBackgrounds/MapDungeon-v1";
-    private const string BattleResource = "UI/SceneBackgrounds/BattleDungeon-v1";
+    private const string BattleResource = "UI/SceneBackgrounds/BattleDungeon-v2";
 
     public static void CreateMap(Canvas canvas)
     {

@@ -3,10 +3,10 @@ using UnityEngine;
 
 public partial class Monster
 {
-    const int MirrorDuration = 3;
-    const int MirrorBreakLines = 2;
-    const int StaggerDuration = 2;
-    const float StaggerDamage = 1.5f;
+    internal const int MirrorDuration = 3;
+    internal const int MirrorBreakLines = 2;
+    internal const int StaggerDuration = 2;
+    internal const float StaggerDamage = 1.5f;
 
     bool _isMirrorGuardian;
     int _mirrorTurns;
@@ -74,7 +74,7 @@ public partial class Monster
             _staggerTurns--;
             if (_staggerTurns == 0)
             {
-                _mirrorVisual.SetPhase(MirrorBossVisual.Phase.Idle);
+                _mirrorVisual?.SetPhase(MirrorBossVisual.Phase.Idle);
                 PickIntent();
             }
             RefreshIntent();

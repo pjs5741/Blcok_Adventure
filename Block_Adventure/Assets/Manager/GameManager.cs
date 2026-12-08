@@ -87,6 +87,8 @@ public class GameManager : MonoBehaviour
         if (monster != null && monster.IsDead)
             yield return new WaitWhile(() => monster.IsDeathPlaying);
 
+        if (blockGrid != null) yield return blockGrid.RestorePivot();
+
         // 보상: 각자 자기 덱에 카드 획득(개인별)
         if (rewardManager != null && battleManager != null)
             yield return StartCoroutine(rewardManager.ShowReward(battleManager.currentMonster));
@@ -108,6 +110,7 @@ public class GameManager : MonoBehaviour
     IEnumerator GameLoop()
     {
         yield return new WaitForSeconds(0.3f);
+        if (!CoopSession.Active) CurrentMonster?.RefreshTelegraph();
 
         while (!IsTerminated() && !(_coop?.Ended ?? false))
         {
@@ -121,6 +124,8 @@ public class GameManager : MonoBehaviour
 
             yield return StartCoroutine(CalculatePhase());
             if (IsTerminated()) break;
+            if (!CoopSession.Active && !MonsterIsDead())
+                blockGrid.TickBlockEffects(pauseBombs: CurrentMonster != null && CurrentMonster.PivotTrialTurns > 0);
 
             DamageTick[] coopDots = System.Array.Empty<DamageTick>();
             if (CoopSession.Active)
@@ -194,10 +199,16 @@ public class GameManager : MonoBehaviour
         CurrentState = GameState.MonsterTurn;
 
         var monster = CurrentMonster;
-        if (monster != null && monster.AdvanceTurnAndCheckAttack())
-            yield return StartCoroutine(battleManager.ExecuteMonsterAttack());
-        else
-            yield return null;
+        if (monster != null && Run.IsInitialized && battleManager.HasLivingMonster())
+        {
+            int stacks = Run.stats.shieldStacks;
+            int spent = stacks / Tuning.ShieldPerDelay * Tuning.ShieldPerDelay;
+            if (spent > 0) yield return battleManager.PlayShieldDelay(spent);
+        }
+        if (monster != null && monster.PivotTrialTurns > 0)
+            yield return monster.EndPivotTrialTurn(blockGrid);
+        else if (monster != null && !monster.IsDead && monster.AdvanceTurnAndCheckAttack())
+            yield return battleManager.ExecuteMonsterAttack();
 
         GameEvents.RaiseTurnEnd();
     }
@@ -249,6 +260,7 @@ public class GameManager : MonoBehaviour
         if (monster != null)
             yield return new WaitWhile(() => monster.IsDeathPlaying);
 
+        yield return blockGrid.RestorePivot();
         yield return StartCoroutine(RewardPhase());
 
         // 보스 처치면 라운드 클리어

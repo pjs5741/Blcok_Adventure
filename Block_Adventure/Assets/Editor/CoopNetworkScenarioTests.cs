@@ -111,7 +111,7 @@ namespace BlockAdventure.Tests
                     _monster.CleanseSelf();
                     if(currentCase=="SelfCleanse") { _monster.ApplyPoison(3); _monster.ApplyBurn(2); }
                     if(currentCase=="Dispel") Run.stats.buffAttack=5;
-                    if(currentCase=="Shield") Run.stats.shieldStacks=10;
+                    if(currentCase=="Shield") Run.stats.shieldStacks=host ? 12 : 17;
                     if(currentCase=="Guardian" && host) _monster.AddAttackDelay(1);
                     owner=new GameObject("NetworkTestOwner");
                     canvasObject=new GameObject("NetworkTestCanvas",typeof(Canvas),typeof(CanvasScaler));
@@ -205,7 +205,15 @@ namespace BlockAdventure.Tests
                             if(currentCase=="SelfCleanse") Assert.That(_monster.HasDoT,Is.False);
                             if(currentCase=="Dispel") Assert.That(Run.stats.buffAttack,Is.Zero);
                             if(currentCase=="Devour") Assert.That(_monster.CurrentDevourRadius,Is.GreaterThan(Tuning.DevourRadius));
-                            if(currentCase=="Shield"||currentCase=="Guardian") Assert.That(lastResolve.intent,Is.EqualTo("None"));
+                            if(currentCase=="Shield")
+                            {
+                                Assert.That(lastResolve.intent,Is.EqualTo("None"));
+                                Assert.That(lastResolve.shieldSpent,Is.EqualTo(10));
+                                Assert.That(lastResolve.partnerShieldSpent,Is.EqualTo(10));
+                                Assert.That(lastResolve.attackCountdown,Is.EqualTo(2));
+                                Assert.That(Run.stats.shieldStacks,Is.EqualTo(host ? 2 : 7));
+                            }
+                            if(currentCase=="Guardian") Assert.That(lastResolve.intent,Is.EqualTo("None"));
                             if(currentCase=="Enrage") Assert.That(_monster.IsEnraged,Is.True);
                         }
                         records.Add(JsonUtility.ToJson(new ScenarioRecord { role=role, pattern=currentCase, turn=turn, hp=_monster.CurrentHp,

@@ -21,7 +21,7 @@ public static class MonsterRegistry
     static MonsterProfile[] Normal() => new[]
     {
         new MonsterProfile {
-            name = "슬라임", maxHp = 300, goldReward = 20, tint = new Color(0.5f, 0.85f, 0.5f),
+            codexId = "slime", name = "슬라임", maxHp = 300, goldReward = 20, tint = new Color(0.5f, 0.85f, 0.5f),
             //--- 2026-07-13 시그니처 패턴 '삼키기' 추가 (입문몹이라 줄추가 가중치 높게 유지)
             intentPool = new[] { MonsterIntent.RowAttack, MonsterIntent.RowAttack, MonsterIntent.Devour },
             rewardShapes = NormalShapes,
@@ -29,7 +29,7 @@ public static class MonsterRegistry
             animPath = "MonsterAnim/Slime/SlimeController", artScale = 0.65f
         },
         new MonsterProfile {
-            name = "좀비", maxHp = 500, goldReward = 25, tint = new Color(0.6f, 0.4f, 0.7f),
+            codexId = "zombie", name = "좀비", maxHp = 500, goldReward = 25, tint = new Color(0.6f, 0.4f, 0.7f),
             intentPool = new[] { MonsterIntent.RowAttack, MonsterIntent.RowAttack,
                                  MonsterIntent.ConvertBlocks, MonsterIntent.Blind,
                                  MonsterIntent.SelfCleanse },   // 독/화상 빌드 견제
@@ -42,7 +42,7 @@ public static class MonsterRegistry
     static MonsterProfile[] Elite() => new[]
     {
         new MonsterProfile {
-            name = "골렘", maxHp = 900, goldReward = 50, tint = new Color(0.6f, 0.6f, 0.65f),
+            codexId = "golem", name = "골렘", maxHp = 900, goldReward = 50, tint = new Color(0.6f, 0.6f, 0.65f),
             intentPool = new[] { MonsterIntent.RowAttack, MonsterIntent.RowAttack,
                                  MonsterIntent.GravityShift, MonsterIntent.GravityShiftRight,
                                  MonsterIntent.Dispel, MonsterIntent.SelfCleanse,
@@ -57,7 +57,7 @@ public static class MonsterRegistry
     static MonsterProfile[] Boss() => new[]
     {
         new MonsterProfile {
-            name = "보스", maxHp = 1600, goldReward = 100, tint = new Color(0.9f, 0.3f, 0.3f),
+            codexId = "boss", name = "보스", maxHp = 1600, goldReward = 100, tint = new Color(0.9f, 0.3f, 0.3f),
             intentPool = new[] { MonsterIntent.RowAttack, MonsterIntent.RowAttack,
                                  MonsterIntent.Pivot, MonsterIntent.ConvertBlocks,
                                  MonsterIntent.Dispel,
@@ -73,10 +73,19 @@ public static class MonsterRegistry
 
     public static MonsterProfile GetMirrorGuardian() => new MonsterProfile
     {
-        name = "거울 수호자", maxHp = 1600f, goldReward = 100, tint = Color.white,
+        codexId = "mirror", name = "거울 수호자", maxHp = 1600f, goldReward = 100, tint = Color.white,
         mirrorGuardian = true, attackInterval = 1, rewardShapes = BossShapes, spawnYOffset = 1.5f,
         intentPool = new[] { MonsterIntent.RowAttack }
     };
+
+    public static MonsterProfile[] GetBestiaryProfiles()
+    {
+        var profiles = new System.Collections.Generic.List<MonsterProfile>(Normal());
+        profiles.AddRange(Elite());
+        profiles.AddRange(Boss());
+        profiles.Add(GetMirrorGuardian());
+        return profiles.ToArray();
+    }
 
     public static MonsterProfile GetForNode(NodeType type)
     {

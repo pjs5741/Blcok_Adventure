@@ -20,8 +20,7 @@ public class RestManager : MonoBehaviour
     {
         if (!Run.IsInitialized) Run.StartNew();
         UIScale.FixAll();   //--- 2026-07-06 캔버스 스케일(글씨 안 보이던 문제)
-        //--- 2026-07-01 스냅샷이 있으면 그 실제 차원을 따름(피벗으로 스왑된 경우 대비). 없으면 기본 생성.
-        if (Run.gridSnapshot == null) Run.gridSnapshot = new int[gridWidth, gridHeight];
+        Run.gridSnapshot = BlockGrid.UprightSnapshot(Run.gridSnapshot) ?? new int[gridWidth, gridHeight];
         gridWidth = Run.gridSnapshot.GetLength(0);
         gridHeight = Run.gridSnapshot.GetLength(1);
 
@@ -183,7 +182,11 @@ public class RestManager : MonoBehaviour
     {
         if (clearsRemaining <= 0) return;
         AudioManager.Play(GameSound.Heal);
-        for (int x = 0; x < gridWidth; x++) Run.gridSnapshot[x, y] = 0;
+        var snapshot = Run.gridSnapshot;
+        for (int row = y; row < gridHeight - 1; row++)
+            for (int x = 0; x < gridWidth; x++)
+                snapshot[x, row] = snapshot[x, row + 1];
+        for (int x = 0; x < gridWidth; x++) snapshot[x, gridHeight - 1] = 0;
         clearsRemaining--;
         BuildUI();
         if (clearsRemaining <= 0) ReturnToMap();
@@ -200,19 +203,5 @@ public class RestManager : MonoBehaviour
         SceneManager.LoadScene("MapScene");
     }
 
-    Color ColorByID(int id)
-    {
-        switch (id)
-        {
-            case 1: return new Color(0.75f, 0.75f, 0.75f);   // 칼
-            case 2: return new Color(0.85f, 0.2f, 0.2f);     // 분노
-            case 3: return new Color(0.5f, 0.2f, 0.7f);      // 독약
-            case 4: return new Color(0.2f, 0.5f, 0.85f);     // 방패
-            case 5: return new Color(0.15f, 0.15f, 0.15f);   // 폭탄
-            case BlockColors.TimeBomb: return BlockColors.Get(BlockColors.TimeBomb);
-            case 98: return new Color(1f, 0.84f, 0f);        // 금 블럭(보물)
-            case 99: return Color.gray;                       // garbage
-            default: return Color.white;
-        }
-    }
+    Color ColorByID(int id) => BlockColors.Get(id);
 }

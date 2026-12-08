@@ -119,8 +119,9 @@ public sealed class CoopBattleController : IDisposable
 
         monster.SetHp(resolve.monsterHp);
         if (resolve.monsterDead) monster.EnsureDead();
+        if (resolve.shieldSpent > 0 || resolve.partnerShieldSpent > 0)
+            yield return _battle.PlayShieldDelay(resolve.shieldSpent, resolve.partnerShieldSpent, _view.BuddyAnimator);
         monster.SetAttackCountdown(resolve.attackCountdown);
-        if (Run.IsInitialized) Run.stats.shieldStacks = Mathf.Max(0, Run.stats.shieldStacks - resolve.shieldSpent);
         yield return new WaitWhile(() => !monster.IsDead && monster.IsAppearanceAnimating);
         monster.BeginCoopPattern();
 

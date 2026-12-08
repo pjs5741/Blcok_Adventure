@@ -252,18 +252,17 @@ public class Room {
         String fireIntent = "None";
         int fireSeed = pendingIntentSeed;
         int[] shieldSpent = new int[2];
-        attackCountdown = (int) Math.min(Integer.MAX_VALUE, (long) attackCountdown + delays[0] + delays[1] - 1);
+        if (!dead) {
+            for (int i = 0; i < 2; i++)
+                shieldSpent[i] = shields[i] / SHIELD_PER_DELAY * SHIELD_PER_DELAY;
+        }
+        long shieldTurns = shieldSpent[0] / SHIELD_PER_DELAY + (long) shieldSpent[1] / SHIELD_PER_DELAY;
+        attackCountdown = (int) Math.min(Integer.MAX_VALUE, (long) attackCountdown + delays[0] + delays[1] + shieldTurns - 1);
         if (!dead && attackCountdown <= 0) {
-            int defender = shields[0] >= SHIELD_PER_DELAY ? 0 : shields[1] >= SHIELD_PER_DELAY ? 1 : -1;
-            if (defender >= 0) {
-                shieldSpent[defender] = SHIELD_PER_DELAY;
-                attackCountdown = 1;
-            } else {
-                fireIntent = pendingIntent;
-                pendingIntent = pickIntent();
-                pendingIntentSeed = rng.nextInt();
-                attackCountdown = coopAttackInterval;
-            }
+            fireIntent = pendingIntent;
+            pendingIntent = pickIntent();
+            pendingIntentSeed = rng.nextInt();
+            attackCountdown = coopAttackInterval;
         }
         resolvedIntent = fireIntent;
         awaitingPattern = !dead;
@@ -276,6 +275,7 @@ public class Room {
                     "ownDamage", dmg[i], "partnerDamage", dmg[1 - i], "attackCountdown", attackCountdown,
                     "turnId", battleTurn, "battleEnd", dead, "nodeId", currentNodeId,
                     "intentSeed", fireSeed, "nextIntentSeed", pendingIntentSeed, "shieldSpent", shieldSpent[i],
+                    "partnerShieldSpent", shieldSpent[1-i],
                     "partnerGridWidth", gridWidth[1-i], "partnerGridHeight", gridHeight[1-i]);
             msg.put("partnerGrid", grid[1 - i]);
             send(i, msg);

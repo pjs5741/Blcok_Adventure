@@ -41,6 +41,9 @@ Unity에서 새로 빌드한 뒤:
 ```
 
 WebGL 산출물은 `src/main/resources/static/` 아래에 반영한 뒤 서버를 재시작합니다.
+배포용 클라이언트는 Unity에서 WebGL을 활성 빌드 대상으로 선택한 뒤
+`Build > WebGL Build`를 실행합니다. 이 빌드는 IL2CPP와 WebAssembly 코드 크기를
+줄이는 설정을 적용하고, 시작 로고를 건너뛰어 게임 타이틀을 바로 표시합니다.
 
 ## WebGL 첫 다운로드 압축
 
@@ -54,7 +57,7 @@ Spring Boot의 HTTP gzip 압축을 사용합니다. `.data`의 `application/octe
 ./gradlew test bootJar
 ```
 
-`build/libs/block-adventure-web-0.0.1-SNAPSHOT.jar`를 기존 서버의 실행 JAR와
+`build/libs/block-adventure-web-1.1.0.jar`를 기존 서버의 실행 JAR와
 교체한 뒤 기존 실행 옵션으로 재시작합니다. HTTP 압축 설정만 바꿀 때는 기존 WebGL을
 사용할 수 있지만, C# 게임 코드가 바뀌었다면 Unity WebGL을 먼저 다시 빌드해야 합니다.
 압축은 이 서버 설정이 반영된 프로세스에서만 동작합니다.
@@ -81,8 +84,8 @@ python3 scripts/check-webgl-transfer.py http://localhost:8888
 완료됩니다. 양쪽 완료 전에는 다음 턴 입력을 승인하지 않습니다. 패턴 선택과 난수 시드를
 공유하고, 삼킨 블록 수를 합산한 동일한 성장 결과를 양쪽에 적용한 뒤 다음 공격을 예고합니다.
 
-방패는 공격 예정 턴에 한 명의 10스택을 소비해 공유 몬스터의 공격을 1턴 미룹니다.
-양쪽이 모두 충분하면 방장부터 소비하고 다른 플레이어의 스택은 남깁니다.
+방패는 양쪽 플레이어의 턴 제출이 끝날 때 각각 10스택 묶음마다 소비해 공유 몬스터의 공격을 1턴 미룹니다.
+서버는 각자 소비한 양과 상대가 소비한 양을 `shieldSpent`와 `partnerShieldSpent`로 보내 양쪽에서 방어 모션을 보여 줍니다.
 수호의 손으로 발생한 공격 지연도 서버 카운트다운에 합산됩니다.
 협동의 몬스터 HP 2배 보정은 패턴 규칙과 별도의 2인 밸런스 설정입니다.
 

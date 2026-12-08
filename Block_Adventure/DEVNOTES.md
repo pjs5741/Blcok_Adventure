@@ -282,6 +282,93 @@ sequenceDiagram
 
 ---
 
+## 몬스터 도감과 전투 아이콘
+
+- 타이틀과 맵의 `몬스터 도감`에서 펼친 책을 연다. 왼쪽 페이지는 몬스터 이름과 초상화, 오른쪽은 선택한 패턴의 효과와 대응법이다. 아래 몬스터 탭과 인텐트 아이콘으로 넘기며, 거울은 실제 판과 반사된 판을 나란히 보여준다.
+- 몬스터는 처음 만났을 때, 패턴은 해당 몬스터가 전투에서 실제로 사용했을 때 기록한다. 도감 기록은 현재 런의 세이브와 별개인 로컬 `PlayerPrefs`에 저장한다.
+- 인텐트와 상태 아이콘에 같은 축소 필터, 밉맵, 압축 설정을 적용했다. 디스펠, 좌·우 중력, 거울, 판 회전, 정화의 그림을 다시 만들었다. 도감에서도 전투 HUD와 같은 인텐트 스프라이트를 불러온다.
+
+<details>
+<summary>도감 책과 인텐트 아이콘 생성 프롬프트 (내장 ImageGen)</summary>
+
+> A single flat game UI background asset: a wide horizontal OPEN medieval bestiary book, seen straight from above in symmetrical orthographic plan view, on a fully transparent background. Book fills almost entire 3:2 landscape image, only 3% outer transparent margin. Two very large nearly rectangular blank warm pale parchment pages filling the spread, faded texture extremely subtle and uniform across both inside surfaces so dark black-brown Korean text at small sizes is perfectly legible when placed by UI later. Straight center gutter and thin bevel, restrained dark umber leather binding and narrow antique brass corner caps at the FOUR far outer corners only. Fine painterly pixel-art-inspired dungeon RPG material rendering with a warm muted gold edge, no exaggerated texture. Make both blank writing surfaces symmetrical, flat and as large as physically possible with the ornament strictly outside their safe areas. Absolutely no written text, letters, illustrations, marks, grid, title, UI buttons, bookmarks, tabs, hands or surrounding scenery. Genuine transparent alpha outside the book.
+
+> Six cohesive original pixel art ability icon glyphs, asset sheet for a dark dungeon puzzle RPG. Exactly 3 equal columns by 2 equal rows with very large clear transparent gutters and each independent icon centered in its cell, none touch borders. Genuine transparent background and gaps, no matte, no shadows outside the silhouettes, no panels, no text or letters. Hard deliberate 32-pixel-style stair steps in chunky crisp pixel clusters, clear dark outlines with rim highlights and strongly readable at tiny HUD sizes, brightly colored. Similar scale and optical weight across rows. Top left: blue shield SPLIT into two visibly separated blue shards with a bright purple vertical lightning crack for dispel. Top middle: three ash gray stone blocks with a prominent cyan arrow pointing LEFT, exclusively left, for left gravity. Top right: matching three ash gray stone blocks with prominent cyan arrow pointing RIGHT, exclusively right, for right gravity. Bottom left: slightly tilted upright oval pale blue hand mirror in bronze frame with a distinct split and diamond white glint, read clearly as one mirror. Bottom middle: a tilted stone square board with four interior tile squares and two red orange circular arrows wrapped around it for rotate board. Bottom right: a single bright green and gold four pointed cleansing sparkle with two tiny integrated stars, recognizable green cleansing magic. Draw six clean isolated silhouettes with no extra decorative elements, no scattered random pixels, no soft gradients, simple silhouettes. Canvas has a perfectly regular three by two layout.
+
+</details>
+
+### 전투 캐릭터 도트와 거울 도감 그림
+
+- 슬라임의 넓고 단순한 명암을 기준으로 플레이어, 슬라임, 좀비, 골렘, 1탄 보스, 거울 수호자의 도트를 다시 제작했다. 기존 스프라이트 스트립의 셀 수, 파일 GUID, 클립 길이와 상태를 유지했다. 공격 자세는 캐릭터에 맞춰 별도 프레임을 배치했다.
+- 거울 수호자는 좌우 알파와 6프레임 대기 루프를 유지하며 본체와 촉수 외곽을 정리했다. 도감 초상도 새 대기 프레임을 사용한다.
+- 거울 패턴 예시는 실제 플레이의 색과 효과 아이콘으로 그린 11칸짜리 판 두 개로 바꿨다. 왼쪽은 실제 배치, 오른쪽은 중앙 열을 유지하고 오른쪽 5열만 왼쪽 5열을 반사한 상태다.
+
+<details>
+<summary>캐릭터 도트 생성 프롬프트 (내장 ImageGen, 기존 스프라이트 참조)</summary>
+
+**1탄 보스**
+
+> Create a PRODUCTION pixel art character KEYFRAME ATLAS for an original 2D dungeon game. Reference image is a style and character lineup: far left slime shows the clean flat-color cluster style we need; CENTER dark armored horned knight is the ONLY subject to redraw; far right robot is irrelevant. Design the knight as clean low-res pixel art at genuine 48x48 pixel density: large flat color clusters, 3 clear tones per material, sharp binary stair step silhouettes, broad readable helmet/chest/shin shapes, simple directional lighting. Use dark slate/navy armor with bright muted pale steel face plate, two pale horn tips, deep red cape with one broad crimson accent, plain copper hilt and broad dark steel sword with one ember-red groove. No noise, no dithering, no speckles, no paint texture, no gradients, no isolated detail pixels inside body. Preserve original horned knight with cape and oversized sword, face to SCREEN RIGHT always (except briefly turns torso away when winding kick), one sword held securely in his own LEFT gauntlet throughout. Exactly 4 columns x 3 rows of equal cells in a 4:3 landscape image. Every pose isolated fully visible with transparent padding, feet and body size registered precisely through frames, upright frames same head height, same helmet, same sword. True transparent alpha, no backgrounds, no shadows, no effects, no labels. Read row-major: ROW 1: (1) grounded idle, sword down toward right; (2) subtle relaxed idle breath, sword tip a little down and cape moving; (3) thrust wind-up, weight shifted left onto rear foot, left gauntlet pulls sword back at waist; (4) full thrust extending sword horizontally to SCREEN RIGHT, clear front foot lunge, left gauntlet in line with blade. ROW 2: (5) thrust retract, sword halfway pulled back, torso still forward; (6) turning kick wind-up, looking over shoulder, knee tucked and sword DOWN toward left; (7) back-facing turning kick at full extension with RIGHT BOOT extended straight to SCREEN RIGHT at waist height, left gauntlet visibly grips sword hanging down away from kicking leg; (8) kick recovery, pull knee in and sword down, one grounded foot. ROW 3: (9) cast, upright, raises open right gauntlet, sword still in left pointed down; (10) recoil, crouches and leans left, blade dips; (11) death fall to one knee, sword touching floor, head droops; (12) death slumped seated near floor on left hip, sword laid flat in front, preserve horned helmet and red cape. 12 cells, clean transparent separation. Character height consistent within rows, visual weight in silhouette like the slime reference.
+
+**거울 수호자**
+
+> A game-ready 12-frame pixel art atlas of the mirror robot shown at the FAR RIGHT of the attached reference. Ignore other subjects except the far left slime as the simplicity benchmark. Redraw the mechanical guardian much cleaner: genuine 40x40 low-detail pixel art, broad flat pixel clusters, 2 or 3 shades per color, no dithering, no speckles, no thin copper line filigree. Simplify to a dark midnight navy oval mechanical chassis, one big teal eye on left side, one big icy cracked blue mirror plate on right side, warm bronze outer rim, FIVE clearly distinct thick short jointed mechanical tentacles with chunky claws. Preserve left-eye/right-mirror symmetry split in the current asset. Chassis stays fixed centered exactly in all cels, no orbit, no zoom, only tentacles change. Landscape sheet 4 equally spaced columns by 3 equally spaced rows with 12 full clean isolated cels, every cel centered, wide transparent gutters, genuine fully transparent backdrop, no shadow or ornaments outside the silhouette, no text. Row-major sequence: 1 resting five loose drooping claws; 2 windup all claws curl in tight; 3 cast two left arms stretch directly horizontally to screen LEFT, clamps open; 4 recoil left two arms swing up; 5 stagger all arms dangle with no strength; 6 recovery top arms lift first. Frames 7 to 12 a six-frame idle loop, matching frame 1 with gently swaying and curling arms only; upper claws rise little by little then sink smoothly and lower ends drift in counter-motion, minimal variation. Match chassis and color exactly between all 12 cels. No duplicate figure within any cell.
+
+**슬라임**
+
+> Draw a clean 2D pixel sprite reference atlas of the tiny olive-green smiling SLIME at far left of the attached lineup. That slime is already the right style; preserve its EXACT recognizable tiny cheerful olive-green silhouette, 2 black eyes and simple smile, low round body, subtle earthy green highlight and near-black clean outline. Add no neon effects or texture. Genuine extremely simple 24-pixel style, just three solid green clusters, crisp stair-stepped shape like the attachment, absolutely no dithering or speckles or outlines outside connected body. Exactly 3 equally sized columns by 2 equally sized rows, 6 isolated registered poses with ample genuine transparent gutters, centered and same baseline at bottom. Row-major: 1 idle rounded subtle smile, 2 idle soft squash a little wider, 3 whole slime springs slightly forward right in attack with eyes determined and rear compressed, 4 slime opens one big round mouth facing right to devour then presses flat against floor, 5 shallow recoil squashed back with pained closed eyes, 6 puddle flattened to ground with face gone. No text, shadows, gradients, or other objects.
+
+**좀비**
+
+> Match the genuinely clean low-res style of the left slime in reference, broad flat color clusters and three shades per material, no gradients, no dithering, no tiny noisy detail, bright readable outline on a dark dungeon background. Transparent sprite atlas, exactly 3 evenly spaced columns by 2 rows with each full figure centered and transparent gutters; all poses facing screen RIGHT, identical proportions, scale, palette, pixel density and baseline. Genuine hard-edged 40-pixel character art, no canvas artifacts or cast shadows. Six pose cells row-major and no captions. Redraw ONLY the second character from left, a hunched undead zombie with battered deep violet tunic, broad charcoal outline, olive-gray skin and one luminous pale amber eye, bare clawed hands, no weapon; keep readable asymmetrical stance. Pose 1 idle crouch reaching right; pose 2 subtle idle breathing shift; pose 3 a low reaching right swipe; pose 4 raises both arms and conjures with open palm facing right, no magic effect; pose 5 gets hit, recoils left hunching lower; pose 6 slumped kneeling on floor with the arms fallen.
+
+**골렘**
+
+> Match the genuinely clean low-res style of the left slime in reference, broad flat color clusters and three shades per material, no gradients, no dithering, no tiny noisy detail, bright readable outline on a dark dungeon background. Transparent sprite atlas, exactly 3 evenly spaced columns by 2 rows with each full figure centered and transparent gutters; all poses facing screen RIGHT, identical proportions, scale, palette, pixel density and baseline. Genuine hard-edged 40-pixel character art, no canvas artifacts or cast shadows. Six pose cells row-major and no captions. Redraw ONLY the third character from left, a squat massive bronze sandstone golem with large connected rocky slabs, wide fists and an icy turquoise core and eye, two distinct sturdy feet; use chunky warm rock tones. Pose 1 grounded idle, near fist lowered; pose 2 subtly shifts near shoulder but retains floor line; pose 3 punches strongly to the right with a big extended front fist; pose 4 raises both rocky hands, core visible; pose 5 leans back and crouches after being hit; pose 6 collapses into several big connected chest-shaped rocks on the floor with a dim core.
+
+**플레이어**
+
+> Match the genuinely clean low-res style of the left slime in reference, broad flat color clusters and three shades per material, no gradients, no dithering, no tiny noisy detail, bright readable outline on a dark dungeon background. Transparent sprite atlas, exactly 3 evenly spaced columns by 2 rows with each full figure centered and transparent gutters; all poses facing screen RIGHT, identical proportions, scale, palette, pixel density and baseline. Genuine hard-edged 40-pixel character art, no canvas artifacts or cast shadows. Six pose cells row-major and no captions. Redraw ONLY the far right character, the teal-hood adventurer with small round skin-colored face, brown boots, teal hood and cape, one short silver sword with copper hilt. Preserve cute small chibi adventurer look and right facing profile, a clean clear hood outline and eye, broad teal with restrained light turquoise highlight. Pose 1 idle guard sword low to right; pose 2 breathing idle with cape moving slightly; pose 3 sword slash forward, blade extended right at waist; pose 4 bold heavy overhead cut with sword swung diagonally down in front, front foot planted, no FX; pose 5 leans back in hit reaction with sword low; pose 6 one airborne jump with tucked knees, blade stays in hand. Keep the same teal hood, silhouette and colors in all poses.
+
+**플레이어 공격 및 점프**
+
+> Create one clean 3x3 sprite atlas of the EXACT turquoise hooded adventurer in the supplied art. Reuse exact palette, proportions, black outline, right facing profile, one sword, same body scale and same grounded foot line. Wide gutters, completely transparent, no effects or backdrop, exactly nine cells, each full character. Top row: 1 basic swing wind-up with sword drawn back at waist; 2 sword sweeps forward diagonally across chest; 3 blade finishes horizontal forward and arm fully extended, lunge forward. Middle row: 4 takes a strong step back and holds sword upright behind head; 5 heavy swing midstroke, extended sword across head diagonally upper-right; 6 heavy swing follow-through with sword sharply down-right near ground, forward knee bent. Bottom row: 7 lowers into jump crouch close to ground maintaining the sword guard; 8 jumps with knees bent feet up, cape trailing; 9 lands on one foot with other out and recovers sword guard. Exact coherent colored chunky pixel art, genuine transparent background. Position every cell on even grid, keep the same origin, same costume and lighting.
+
+</details>
+
+### 전투 배경
+
+- 전투 장면에 [폐허가 된 석조 던전](Assets/Resources/UI/SceneBackgrounds/BattleDungeon-v2.png)을 적용했다. 480×270 텍스처를 포인트 필터로 확대하며, 중앙 벽과 캐릭터 뒤의 명암을 낮춰 보드와 동작이 먼저 보이게 했다.
+- 같은 플레이어와 1탄 보스 상태에서 이전 배경과 새 배경을 비교 촬영했다. 맵 배경은 전투 화면과 별도의 리소스를 사용한다.
+
+<details>
+<summary>전투 배경 생성 프롬프트 (내장 ImageGen)</summary>
+
+> Widescreen 16:9 opaque pixel-art RPG combat background, empty ruined subterranean fortress. A restrained, mature dark-fantasy mood, small number of well-shaped stone blocks with hand-placed pixel edges, front-facing side-view with ground along the lower quarter. Visual anchors: tall weathered broken sandstone-and-slate pillars at far left and far right in different states of ruin; just one distinctive narrow dark doorway in the background a little off-center, opening to teal darkness; one small amber lantern in a side alcove near outer right edge. A blue-gray chipped flagstone foreground with large rectangular slabs viewed at a shallow angle, restrained browns and cool blue highlights. Give the stone shapes enough variation and asymmetry to feel built, but keep the central 40 percent of the image and both lower side actor positions low contrast, dark midtones. About a 384x216 original pixel-canvas sensibility, chunky but delicately arranged graphic shadows, limited coherent palette, clearly hard edges, no visible seams of tiled repetition. Resist photorealism, painterly gradients and tight dithering. No saturated cartoon colors, no bloom, no floating embers, no vignette border, no characters, no board, no props covering the floors, no UI, no captions. Full bleed.
+
+</details>
+
+### 방패 발동과 방어 모션
+
+- 방패는 플레이어 턴의 매칭이 끝난 뒤 현재 스택의 10개 묶음마다 공격 카운트다운을 1턴 미룬다. 공격 예정 턴 전에도 적용한다. 10개 미만의 잔여 스택은 다음 턴으로 넘긴다.
+- 새 `Player_Guard` 클립의 방패를 앞으로 드는 시점에 스택을 차감하고 적 인텐트를 올린다. 플레이어에게 소모된 스택 수를, 적에게 늘어난 턴 수를 표시한다.
+- 협동은 해석 시점에 서버가 각 플레이어의 소모량과 최종 카운트다운을 확정한다. 양쪽이 발동하면 두 캐릭터 모두 방어 모션을 재생하고 적의 지연이 합산된다.
+
+<details>
+<summary>플레이어 방어 스프라이트 생성 프롬프트 (내장 ImageGen)</summary>
+
+> Create one transparent sprite sheet keyed from exactly the supplied teal-hood pixel hero. Same pixel density, colors, brown boots, head and cape, faces SCREEN RIGHT. Single sword remains in far hand pointing low. Add a simple bright blue medium shield in near hand only in the middle poses, large dark cobalt center with just one cyan edge. Sheet is exactly 3 evenly spaced columns by 2 rows. Full character centered with large transparent gutters, consistent size and foot row. Hand-placed crisp pixel art, black clean outline, limited palette, no smoothing, no background, no labels, no shadows. Animate pulling shield up then stepping into a firm braced guard, not getting hit and not attacking. Six clearly distinct poses in row-major order: 1 crouches briefly with hand low and begins raising shield; 2 pulls shield to mid-chest, right-facing boots spread and front knee bent; 3 hard braced full shield directly toward the right, body leans forward behind shield; 4 held block, torso pushes shield subtly forward, broad readable shield shape; 5 straightens knee and starts lowering the shield; 6 recovers to idle stance with sword low and shield lowered. No glow, no lightning, no hit sparks; only character and handheld shield. True transparent alpha. All six poses share the same original adventurer costume exactly.
+
+</details>
+
+### 전투 플레이테스트 반영
+
+- 솔로 1보스는 첫 행동에 판을 눕힌다. 플레이어가 블록을 5번 놓는 동안 보스는 대기한다. 가로줄 2개를 지우면 즉시 판이 서고 보스는 2턴 동안 그로기에 빠져 1.5배 피해를 받는다. 제한 시간에 실패하면 원복 이후 광폭화한다.
+- 판이 서 있을 때 보스 쪽 오른쪽에 회색 블록 두 줄이 생긴다. 두 줄이 판과 함께 돌고 나서 아래로 쏟아진다. 기존 블록을 그대로 두고, 위쪽 진입로가 열린 두 구멍을 고른다. 위아래 줄의 구멍은 서로 다른 열에 배치해 위에서부터 공략할 수 있게 했다. 플레이어가 놓은 블록의 매칭만 목표에 반영하고, 남은 도전용 회색 칸은 원복 전에 거둔다. 회전 중 시한폭탄 카운트다운은 멈춘다.
+- 보스가 눕힌 판에서 죽으면 원복·낙하를 완료한 뒤 보상을 열고 11×21 보드로 저장한다. 예전 21×11 저장도 원래 좌표로 복구한다. 휴식에서 고른 줄을 지우면 위쪽 행만 한 줄씩 내린다.
+- 슬라임은 시작 보드가 비면 아래 중앙을 포식 대상으로 예고한다. 빙결 표시와 블록 툴팁에서 남은 턴과 줄 제거 규칙을 안내한다. 시한폭탄은 스택 맨 위에 설치한다. 회전만으로 폭탄이 든 줄은 해체되지 않으며, 배치나 일반 폭탄으로 해체할 때 표시한다. 폭탄이 전투가 끝날 때 남아 있으면 회색 칸으로 넘긴다.
+- 직접 피해가 없는 매칭에서는 플레이어 공격 모션을 생략한다. 일반 공격과 강공격은 공격 준비 프레임을 반복하던 구간을 대기 자세로 교체했다.
+
 ## 관련 미완/TODO
 - **넉백**: 강공격=넉백 의도지만 몹 `knockBack`이 Hit 재사용 + 위치 밀림 코드 없음. → 실제 위치 넉백(FxTuning 값, PivotActor 방식) 미구현.
 - **협동 텔레그래프 타이밍**: 인텐트가 공격 턴에만 정해져 Devour/Convert 예고가 카운트다운 중 안 뜸(솔로는 미리 뜸). 서버가 다음 인텐트를 한 사이클 먼저 보내면 해결(프로토콜 확장).

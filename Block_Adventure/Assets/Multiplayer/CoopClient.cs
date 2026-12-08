@@ -48,7 +48,7 @@ public class CoopClient : MonoBehaviour
     [Serializable] public class RoomInfo { public string id; public string host; public int count; public bool started; }
     public class RoomState { public string host, guest; public bool hostReady, guestReady; }
     public class GameStartData { public int seed, playerIndex, monsterHp, monsterMaxHp; }
-    public class ResolveData { public int monsterHp, monsterMaxHp, ownDamage, partnerDamage, attackCountdown, turnId, nodeId, intentSeed, nextIntentSeed, shieldSpent, partnerGridWidth, partnerGridHeight; public bool monsterDead, battleEnd; public string intent; public string nextIntent; public int[] partnerGrid; }
+    public class ResolveData { public int monsterHp, monsterMaxHp, ownDamage, partnerDamage, attackCountdown, turnId, nodeId, intentSeed, nextIntentSeed, shieldSpent, partnerShieldSpent, partnerGridWidth, partnerGridHeight; public bool monsterDead, battleEnd; public string intent; public string nextIntent; public int[] partnerGrid; }
 
     public class PatternCompleteData { public int turnId, nodeId, devouredBlocks, partnerGridWidth, partnerGridHeight; public int[] partnerGrid; }
 
@@ -64,7 +64,7 @@ public class CoopClient : MonoBehaviour
         public string roomId; public bool youAreHost; public int playerIndex;
         public string host, guest; public bool hostReady, guestReady;
         public string from, text;
-        public int seed, monsterHp, monsterMaxHp, nodeId, ownDamage, partnerDamage, monsterSeed, attackCountdown, turnId, expectedTurnId, initialIntentSeed, intentSeed, nextIntentSeed, shieldSpent, devouredBlocks, partnerGridWidth, partnerGridHeight; public bool monsterDead, battleEnd;
+        public int seed, monsterHp, monsterMaxHp, nodeId, ownDamage, partnerDamage, monsterSeed, attackCountdown, turnId, expectedTurnId, initialIntentSeed, intentSeed, nextIntentSeed, shieldSpent, partnerShieldSpent, devouredBlocks, partnerGridWidth, partnerGridHeight; public bool monsterDead, battleEnd;
         public string intent; public string nextIntent; public string initialIntent; public int[] partnerGrid;
     }
 
@@ -269,7 +269,7 @@ public class CoopClient : MonoBehaviour
             case "advanceReady":   OnAdvanceReady?.Invoke(); break;
             case "waitPartnerNode": OnWaitPartnerNode?.Invoke(); break;
             case "waitPartner": OnWaitPartner?.Invoke(); break;
-            case "resolve":     if (m.nodeId != CoopSession.BattleNodeId) break; OnResolve?.Invoke(new ResolveData { monsterHp = m.monsterHp, monsterMaxHp = m.monsterMaxHp, monsterDead = m.monsterDead, intent = m.intent, nextIntent = m.nextIntent, partnerGrid = m.partnerGrid, ownDamage = m.ownDamage, partnerDamage = m.partnerDamage, attackCountdown = m.attackCountdown, turnId = m.turnId, battleEnd = m.battleEnd, nodeId = m.nodeId, intentSeed = m.intentSeed, nextIntentSeed = m.nextIntentSeed, shieldSpent = m.shieldSpent, partnerGridWidth = m.partnerGridWidth, partnerGridHeight = m.partnerGridHeight }); break;
+            case "resolve":     if (m.nodeId != CoopSession.BattleNodeId) break; OnResolve?.Invoke(new ResolveData { monsterHp = m.monsterHp, monsterMaxHp = m.monsterMaxHp, monsterDead = m.monsterDead, intent = m.intent, nextIntent = m.nextIntent, partnerGrid = m.partnerGrid, ownDamage = m.ownDamage, partnerDamage = m.partnerDamage, attackCountdown = m.attackCountdown, turnId = m.turnId, battleEnd = m.battleEnd, nodeId = m.nodeId, intentSeed = m.intentSeed, nextIntentSeed = m.nextIntentSeed, shieldSpent = m.shieldSpent, partnerShieldSpent = m.partnerShieldSpent, partnerGridWidth = m.partnerGridWidth, partnerGridHeight = m.partnerGridHeight }); break;
             case "turnRejected": Debug.LogWarning($"[Coop] 오래되거나 잘못된 턴 제출 무시: {m.turnId} (서버 기대 {m.expectedTurnId})"); break;
             case "grid":        OnPartnerGrid?.Invoke(m.partnerGrid, m.partnerGridWidth, m.partnerGridHeight, m.nodeId); break;
             case "patternComplete": OnPatternComplete?.Invoke(new PatternCompleteData { turnId = m.turnId, nodeId = m.nodeId, devouredBlocks = m.devouredBlocks, partnerGrid = m.partnerGrid, partnerGridWidth = m.partnerGridWidth, partnerGridHeight = m.partnerGridHeight }); break;

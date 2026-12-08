@@ -15,6 +15,15 @@ public partial class BlockGrid
 
     public void ShiftAllRowsUp()
     {
+        for (int x = 0; x < data.width; x++)
+        {
+            var top = data.gridArray[x, data.height - 1];
+            if (top == null) continue;
+            _overflowed = true;
+            Destroy(top.gameObject);
+            data.gridArray[x, data.height - 1] = null;
+        }
+
         for (int y = data.height - 2; y >= 0; y--)
         {
             for (int x = 0; x < data.width; x++)
@@ -32,19 +41,7 @@ public partial class BlockGrid
 
     public void ShiftAndCreateRow(int grayColorID, Color grayColor)
     {
-        for (int y = data.height - 2; y >= 0; y--)
-        {
-            for (int x = 0; x < data.width; x++)
-            {
-                Transform block = data.gridArray[x, y];
-                if (block != null)
-                {
-                    data.gridArray[x, y + 1] = block;
-                    data.gridArray[x, y] = null;
-                    block.position += new Vector3(0, 1, 0);
-                }
-            }
-        }
+        ShiftAllRowsUp();
 
         int holeIndex = PatternRange(0, data.width);
 
@@ -72,13 +69,13 @@ public partial class BlockGrid
     void OnEnable()
     {
         GameEvents.OnTurnStart += TickBlind; GameEvents.OnTurnStart += TickPivot;
-        GameEvents.OnTurnStart += TickFreeze; GameEvents.OnTurnStart += TickTimeBombs;   //--- 2026-07-09 얼림/시한폭탄
+        GameEvents.OnTurnStart += TickCoopBlockEffects;
     }
     void OnDisable()
     {
         SetMirror(false);
         GameEvents.OnTurnStart -= TickBlind; GameEvents.OnTurnStart -= TickPivot;
-        GameEvents.OnTurnStart -= TickFreeze; GameEvents.OnTurnStart -= TickTimeBombs;
+        GameEvents.OnTurnStart -= TickCoopBlockEffects;
     }
 
     public void ApplyBlind(int turns)
@@ -170,9 +167,9 @@ public partial class BlockGrid
         for (int x = 0; x < data.width; x++)
             for (int y = 0; y < data.height; y++)
                 if (data.gridArray[x, y] != null) filled.Add(new Vector2Int(x, y));
-        if (filled.Count == 0) return;   // 먹을 게 없으면 예고도 없음 (실행 시 랜덤 폴백)
-
-        _devourCenter = filled[PatternRange(0, filled.Count)];
+        _devourCenter = filled.Count > 0
+            ? filled[PatternRange(0, filled.Count)]
+            : new Vector2Int(data.width / 2, 0);
         _hasDevourTelegraph = true;
         float r2 = radius * radius;
         for (int dx = -Mathf.CeilToInt(radius); dx <= Mathf.CeilToInt(radius); dx++)
@@ -183,7 +180,7 @@ public partial class BlockGrid
                 if (!IsValidIndex(nx, ny)) continue;
                 AddTelegraphCell(new Vector2Int(nx, ny), FxTuning.I.devourMarkColor);
             }
-        Debug.Log($"[Telegraph] 삼키기 예고 마커 {_telegraphMarks.Count}개 (중심 {_devourCenter.x},{_devourCenter.y})");   //--- 2026-07-23 [진단] 확인 후 삭제
+
     }
 
     //--- 2026-07-13 오염 예고: "작은 원 범위 spots군데" — 오염 가능한 블록 칸을 중심으로 각각 원 범위에 보라 마커.
@@ -364,9 +361,22 @@ public partial class BlockGrid
         Debug.Log($"🧊 블록 {n}개 빙결 ({turns}턴)");
 
         //--- 2026-07-09 컨텍스트 튜토리얼: 첫 빙결
-        if (n > 0)
-            ContextTutorial.Show("freeze", firstPos, 2.2f, "얼림!",
-                $"언 블록은 색깔 매칭이 안 됩니다.\n줄 클리어로 지우거나, {turns}턴 뒤 녹을 때까지 기다리세요.");
+        if (n == 0) return;
+        FloatingDamage.SpawnLabel(firstPos + Vector3.up * 0.5f,
+            $"빙결 {turns}턴", new Color(0.7f, 0.94f, 1f), 0.28f);
+        ContextTutorial.Show("freeze", firstPos, 2.2f, "얼림!",
+            $"얼음 테두리가 있는 블록은 {turns}턴 동안 같은 색끼리 연결되지 않습니다.\n가로줄을 채우면 얼어 있는 동안에도 지울 수 있습니다.");
+    }
+
+    void TickCoopBlockEffects()
+    {
+        if (CoopSession.Active) TickBlockEffects();
+    }
+
+    public void TickBlockEffects(bool pauseBombs = false)
+    {
+        TickFreeze();
+        if (!pauseBombs) TickTimeBombs();
     }
 
     void TickFreeze()
@@ -389,9 +399,9 @@ public partial class BlockGrid
         var cols = Enumerable.Range(0, data.width).OrderBy(_ => PatternValue).ToList();
         foreach (int x in cols)
         {
-            int y = 0;
-            while (y < data.height && data.gridArray[x, y] != null) y++;
-            if (y >= data.height) continue;   // 이 열은 꽉 참
+            int y = data.height - 1;
+            while (y >= 0 && data.gridArray[x, y] == null) y--;
+            if (++y >= data.height) continue;
 
             GameObject go = spawner.SpawnStaticBlock(x, y, TimeBombID, FxTuning.I.bombColor);
             go.transform.SetParent(this.transform);
@@ -401,10 +411,16 @@ public partial class BlockGrid
 
             //--- 2026-07-09 컨텍스트 튜토리얼: 첫 시한폭탄
             ContextTutorial.Show("timebomb", new Vector3(x, y, 0f), 2.2f, "시한폭탄!",
-                $"숫자가 0이 되기 전에 줄 클리어 등으로 없애세요.\n못 없애면 터져서 주변 블록이 회색이 됩니다.");
+                $"블록을 놓아 가로줄을 지우거나 일반 폭탄으로 맞히면 해체됩니다.\n{turns}턴 안에 해체하지 못하면 주변 색 블록이 회색이 됩니다.");
             return;
         }
         Debug.Log("💣 시한폭탄 설치 실패 — 빈 칸 없음");
+    }
+
+    void ShowBombDefused(Transform bomb)
+    {
+        FloatingDamage.SpawnLabel(bomb.position + Vector3.up * 0.45f,
+            "해체", new Color(0.67f, 1f, 0.75f), 0.3f);
     }
 
     void TickTimeBombs()
@@ -433,7 +449,7 @@ public partial class BlockGrid
                 var cell = data.gridArray[nx, ny];
                 if (cell == null) continue;
                 var bc = cell.GetComponent<BlockColor>();
-                if (bc == null || bc.colorID == GoldBlockID || bc.colorID == 99) continue;
+                if (bc == null || bc.colorID == GoldBlockID || bc.colorID == TimeBombID || bc.colorID == 99) continue;
                 bc.SetColorInfo(99, Color.gray);   // 회색화
             }
 
@@ -467,22 +483,162 @@ public partial class BlockGrid
 
     public void ApplyPivot(int turns)
     {
-        if (_pivotTurns > 0 || _pivotAnimating || turns <= 0) return;
-        _pivotTurns = turns;
+        if (turns > 0) BeginPivot(turns);
+    }
+
+    public bool IsPivoted => data.width == BoardHeight && data.height == BoardWidth;
+
+    public bool BeginPivot(int autoReturnTurns = 0, bool addTrialRows = false)
+    {
+        if (IsPivoted || IsBusy) return false;
+        _pivotTurns = autoReturnTurns;
         AudioManager.Play(GameSound.Pivot);
-        StartCoroutine(PivotRoutine(ccw: true));    // 반시계 — 판이 플레이어 쪽으로 쓰러지는 느낌
-        Debug.Log($"🔄 피벗 90도 회전 {turns}턴");
+        StartCoroutine(PivotRoutine(ccw: true, addTrialRows: addTrialRows));
+        return true;
+    }
+
+    readonly HashSet<Transform> _pivotTrialBlocks = new HashSet<Transform>();
+
+    public bool HasPivotTrialRows => _pivotTrialBlocks.Count > 0;
+
+    bool TryFindPivotTrialOpenings(out int bottom, out int lowerGap, out int upperGap)
+    {
+        var columnHeights = new int[data.width];
+        for (int x = 0; x < data.width; x++)
+            for (int y = data.height - 1; y >= 0; y--)
+                if (data.gridArray[x, y] != null)
+                {
+                    columnHeights[x] = y + 1;
+                    break;
+                }
+
+        const int gapSpacing = 4;
+        int center = data.width / 2;
+        for (bottom = 0; bottom <= data.height - 4; bottom++)
+        {
+            lowerGap = upperGap = -1;
+            int bestDistance = int.MaxValue;
+            for (int x = 0; x < data.width; x++)
+            {
+                if (columnHeights[x] > bottom) continue;
+                for (int other = 0; other < data.width; other++)
+                {
+                    if (Mathf.Abs(x - other) < gapSpacing || columnHeights[other] > bottom + 1) continue;
+                    int distance = Mathf.Abs(x - center) + Mathf.Abs(other - center);
+                    if (distance >= bestDistance) continue;
+                    bestDistance = distance;
+                    lowerGap = x;
+                    upperGap = other;
+                }
+            }
+            if (lowerGap >= 0) return true;
+        }
+        lowerGap = upperGap = -1;
+        return false;
+    }
+
+    IEnumerator BuildPivotTrialRows(Transform[,] rows)
+    {
+        const float revealDuration = 0.22f;
+        for (int row = 0; row < rows.GetLength(1); row++)
+        {
+            for (int x = 0; x < rows.GetLength(0); x++)
+            {
+                int y = data.height - 1 - x;
+                var block = spawner.SpawnStaticBlock(data.width, y, BlockColors.Gray, new Color(0.62f, 0.67f, 0.71f)).transform;
+                block.name = "PivotTrialBlock";
+                block.SetParent(transform);
+                block.position = new Vector3(data.width + 0.15f + row, y, 0f);
+                rows[x, row] = block;
+            }
+        }
+
+        // Give the two rows a clearly visible beat before the board starts to tip.
+        yield return new WaitForSeconds(revealDuration);
+    }
+
+    IEnumerator PourPivotTrialRows(Transform[,] rows)
+    {
+        bool hasOpenings = TryFindPivotTrialOpenings(out int bottom, out int lowerGap, out int upperGap);
+        var tiles = new List<(Transform block, Vector3 source, Vector3 destination, Vector3 scale, bool lands, float delay)>();
+        float end = 0f;
+        for (int row = 0; row < rows.GetLength(1); row++)
+        {
+            int y = bottom + row;
+            int gap = row == 0 ? lowerGap : upperGap;
+            for (int x = data.width - 1; x >= 0; x--)
+            {
+                var block = rows[x, row];
+                bool lands = hasOpenings && x != gap && data.gridArray[x, y] == null;
+                int landingY = y;
+                if (!lands)
+                {
+                    landingY = data.height - 1;
+                    while (landingY >= 0 && data.gridArray[x, landingY] == null) landingY--;
+                    landingY++;
+                }
+
+                float delay = row * 0.12f + (data.width - 1 - x) * 0.009f;
+                tiles.Add((block, block.position, new Vector3(x, landingY, 0f), block.localScale, lands, delay));
+                end = Mathf.Max(end, delay);
+            }
+        }
+
+        const float fallDuration = 0.46f;
+        end += fallDuration;
+        for (float elapsed = 0f; elapsed < end; elapsed += Time.deltaTime)
+        {
+            foreach (var tile in tiles)
+            {
+                if (elapsed < tile.delay) continue;
+                float t = Mathf.Clamp01((elapsed - tile.delay) / fallDuration);
+                tile.block.position = Vector3.Lerp(tile.source, tile.destination, t * t);
+                if (!tile.lands) tile.block.localScale = tile.scale * (1f - Mathf.InverseLerp(0.65f, 1f, t));
+            }
+            yield return null;
+        }
+
+        foreach (var tile in tiles)
+        {
+            if (!tile.lands)
+            {
+                Destroy(tile.block.gameObject);
+                continue;
+            }
+
+            tile.block.position = tile.destination;
+            data.gridArray[(int)tile.destination.x, (int)tile.destination.y] = tile.block;
+            _pivotTrialBlocks.Add(tile.block);
+        }
+    }
+
+    void ClearPivotTrialRows()
+    {
+        if (_pivotTrialBlocks.Count == 0) return;
+        for (int x = 0; x < data.width; x++)
+            for (int y = 0; y < data.height; y++)
+            {
+                var block = data.gridArray[x, y];
+                if (block == null || !_pivotTrialBlocks.Contains(block)) continue;
+                data.gridArray[x, y] = null;
+                Destroy(block.gameObject);
+            }
+        _pivotTrialBlocks.Clear();
+    }
+
+    public IEnumerator RestorePivot()
+    {
+        while (IsBusy) yield return null;
+        if (!IsPivoted) yield break;
+        ClearPivotTrialRows();
+        _pivotTurns = 0;
+        yield return PivotRoutine(ccw: false);
     }
 
     void TickPivot()
     {
-        if (_pivotTurns <= 0) return;
-        _pivotTurns--;
-        if (_pivotTurns <= 0)
-        {
-            StartCoroutine(PivotRoutine(ccw: false));   // 원복 (시계로 되돌림)
-            Debug.Log("🔄 피벗 원복");
-        }
+        if (_pivotTurns > 0 && --_pivotTurns == 0 && IsPivoted)
+            StartCoroutine(PivotRoutine(ccw: false));
     }
 
     //--- 2026-07-01 씬 직렬화 값(0.4)이 Tuning 기본값(0.6)을 덮어쓰던 문제 → 파생 프로퍼티로 고정(직렬화 무시)
@@ -493,11 +649,18 @@ public partial class BlockGrid
     // 전투 배경은 고정하고 보드 바탕과 프레임만 블록과 함께 회전시킨다.
     // 시작 전 CancelBlockMoves()로 진행 중 낙하 보간 강제 완료(회전 중 블록 튀는 프레임 방지).
     // 전체 블록을 임시 부모(모서리축)에 묶어 90도 회전 보간 + 카메라가 판을 따라감. 끝나면 데이터 회전 확정 후 새 중심으로 재정렬.
-    IEnumerator PivotRoutine(bool ccw)
+    IEnumerator PivotRoutine(bool ccw, bool addTrialRows = false)
     {
         _pivotAnimating = true;
 
         CancelBlockMoves();   //--- 2026-07-09 낙하 보간과 회전 충돌 방지
+
+        Transform[,] trialRows = null;
+        if (addTrialRows && spawner != null)
+        {
+            trialRows = new Transform[data.height, 2];
+            yield return BuildPivotTrialRows(trialRows);
+        }
 
         //--- 2026-06-26 고정점 회전(미끄러짐/재정렬 +20 없이 제자리서 90도 돌아 원점 안착)
         float pc = (ccw ? data.height - 1 : data.width - 1) / 2f;   // 고정점: 슬라이드 없이 새 격자에 정확히 안착
@@ -518,6 +681,10 @@ public partial class BlockGrid
         for (int x = 0; x < data.width; x++)
             for (int y = 0; y < data.height; y++)
                 if (data.gridArray[x, y] != null) data.gridArray[x, y].SetParent(root.transform);
+
+        if (trialRows != null)
+            foreach (var block in trialRows)
+                block.SetParent(root.transform);
 
         var bgComp = FindFirstObjectByType<Background>();
 
@@ -577,6 +744,13 @@ public partial class BlockGrid
                 c.rotation = Quaternion.identity;
             }
 
+        if (trialRows != null)
+            foreach (var block in trialRows)
+            {
+                block.SetParent(transform);
+                block.rotation = Quaternion.identity;
+            }
+
         if (bgComp != null) bgComp.EndFramePivot();
         Destroy(root);
 
@@ -595,8 +769,17 @@ public partial class BlockGrid
         }
         yield return FlowAfterPivot();
         yield return ResolveMatches();
+        if (trialRows != null)
+        {
+            var monster = GameManager.Instance?.battleManager?.currentMonster;
+            if (monster != null && !monster.IsDead)
+                yield return PourPivotTrialRows(trialRows);
+            else
+                foreach (var block in trialRows)
+                    Destroy(block.gameObject);
+        }
 
-        if (ccw)
+        if (ccw && _pivotTurns > 0)
         {
             //--- 2026-07-09 컨텍스트 튜토리얼: 첫 판 회전 (연출 다 끝난 뒤 — 회전 중 멈추면 이상함)
             ContextTutorial.Show("pivot", new Vector3((data.width - 1) / 2f, (data.height - 1) / 2f, 0f),

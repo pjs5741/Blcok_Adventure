@@ -64,6 +64,7 @@ public partial class Monster : MonoBehaviour
     [SerializeField] protected string castStateName = "Cast_Attack";      //--- 2026-07-09 특수패턴(판조작) 시전 애니 상태명(클립은 리소스 작업 때)
 
     public MonsterIntent CurrentIntent { get; private set; }
+    string _codexId;
     //--- 2026-07-23 인텐트 아이콘/카운트다운/디버프 배지 UI는 MonsterHud로 분리(전투 로직과 표시 분리)
     protected MonsterHud _hud = new MonsterHud();
 
@@ -114,6 +115,7 @@ public partial class Monster : MonoBehaviour
         attackInterval = Mathf.Max(1, p.attackInterval);   //--- 2026-07-03 공격 주기
         _canEnrage = p.enrage;   //--- 2026-07-09 광폭화 가능 여부(보스)
         _isMirrorGuardian = p.mirrorGuardian;
+        _codexId = p.codexId;
         if (!string.IsNullOrEmpty(p.name)) gameObject.name = p.name;
 
         var controller = string.IsNullOrEmpty(p.animPath) ? null : Resources.Load<RuntimeAnimatorController>(p.animPath);
@@ -173,12 +175,22 @@ public partial class Monster : MonoBehaviour
         }
         RestoreAppearance();
         InitMirrorGuardian();
+        PivotTrialTurns = PivotTrialLines = 0;
         SetAttackCountdown(Mathf.Max(1, attackInterval));
         if (_intentCooldown == null) _intentCooldown = new int[System.Enum.GetValues(typeof(MonsterIntent)).Length];
         else System.Array.Clear(_intentCooldown, 0, _intentCooldown.Length);
         UpdateUI();
         RefreshStatus();
-        PickIntent();
+        if (UsesPivotTrial) ForceNextIntent(MonsterIntent.Pivot);
+        else PickIntent();
+        if (GameManager.Instance != null && GameManager.Instance.isActiveAndEnabled)
+            MonsterBestiary.Observe(_codexId);
+    }
+
+    public void RecordUsedIntent(MonsterIntent intent)
+    {
+        if (GameManager.Instance != null && GameManager.Instance.isActiveAndEnabled)
+            MonsterBestiary.Observe(_codexId, intent);
     }
 
     //--- 2026-06-26 독 걸린 동안 보라색으로 반짝(펄스). 피격 중(_hitting)엔 양보.
@@ -215,21 +227,13 @@ public partial class Monster : MonoBehaviour
 
     public int AttackCountdown => Mathf.Max(0, _attackCountdown);
 
-    //--- 2026-07-03 매 몬스터 턴 호출. 방패(ShieldPerDelay당 1턴 지연) 반영 후 이번 턴 공격 여부 반환.
+    // 몬스터 턴에 카운트다운을 한 칸 진행하고 이번 턴 공격 여부를 반환한다.
     public bool AdvanceTurnAndCheckAttack()
     {
-        if (_isMirrorGuardian && TickMirrorBeforeAttack()) return false;
+        if ((_isMirrorGuardian || _staggerTurns > 0) && TickMirrorBeforeAttack()) return false;
         _attackCountdown--;
         if (_attackCountdown > 0) return false;
 
-        // 공격 예정 — 플레이어 방패가 있으면 ShieldPerDelay 소모해 1턴 미룸(스킵 아님, 계속 있으면 계속 미뤄짐)
-        if (Run.IsInitialized && Run.stats.shieldStacks >= Tuning.ShieldPerDelay)
-        {
-            Run.stats.shieldStacks -= Tuning.ShieldPerDelay;
-            _attackCountdown = 1;
-            Debug.Log($"🛡 방패 {Tuning.ShieldPerDelay} 소모 → 공격 1턴 지연");
-            return false;
-        }
         _attackCountdown = attackInterval;   // 공격 후 주기 리셋
         return true;
     }
@@ -324,7 +328,7 @@ public partial class Monster : MonoBehaviour
     }
 
     //--- 2026-07-13 인텐트 예고: 삼키기/오염은 대상 칸을 미리 확정해 판에 마커 표시 (그 외 인텐트는 예고 제거)
-    void RefreshTelegraph()
+    internal void RefreshTelegraph()
     {
         var grid = GameManager.Instance != null ? GameManager.Instance.blockGrid : null;
         if (grid == null) return;
@@ -345,7 +349,9 @@ public partial class Monster : MonoBehaviour
     {
         _hud.SetIntent(CurrentIntent, _enraged);
         _hud.SetCountdown(_attackCountdown);
-        if (_mirrorTurns > 0 || _staggerTurns > 0)
+        if (PivotTrialTurns > 0 || (_staggerTurns > 0 && UsesPivotTrial))
+            _hud.SetPivotTrialState(PivotTrialTurns, PivotTrialLines, PivotTrialGoal, _staggerTurns);
+        else if (_mirrorTurns > 0 || _staggerTurns > 0)
             _hud.SetMirrorState(_mirrorTurns, Mathf.Min(_mirrorRows, MirrorBreakLines), MirrorBreakLines, _staggerTurns);
     }
 
@@ -370,7 +376,7 @@ public partial class Monster : MonoBehaviour
         PlayHitReaction(damage);
 
         //--- 2026-07-09 광폭화: 체력 비율 최초 통과 시 1회 발동
-        if (_canEnrage && !_enraged && currentHp <= maxHp * Tuning.EnrageHpRatio)
+        if (_canEnrage && !UsesPivotTrial && !_enraged && currentHp <= maxHp * Tuning.EnrageHpRatio)
         {
             StartCoroutine(EnrageRoutine());
         }
@@ -405,7 +411,8 @@ public partial class Monster : MonoBehaviour
         AudioManager.PlayMonster(GameSound.Enrage, gameObject.name);
         _enraged = true;
         var fx = FxTuning.I;
-        Debug.Log($"😡 {gameObject.name} 광폭화! (체력 {Tuning.EnrageHpRatio:P0} 이하)");
+        RefreshIntent();
+        Debug.Log($"{gameObject.name} 광폭화");
         if (CameraShake.Instance != null) CameraShake.Instance.TriggerShake(fx.enrageShakeDuration, fx.enrageShakeStrength);
 
         // 피격 연출(빨간 깜빡)이 끝난 뒤 기본색을 광폭화 색으로 전환 (HitEffect가 _baseColor로 복귀시키므로 기본색 자체를 바꿈)
@@ -480,6 +487,7 @@ public partial class Monster : MonoBehaviour
     {
         if (isDead) return;
         isDead = true;
+        PivotTrialTurns = PivotTrialLines = 0;
         ClearMirrorBoard();
         StopAllCoroutines();
         _hitting = false;

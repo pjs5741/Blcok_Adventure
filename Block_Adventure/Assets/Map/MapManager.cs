@@ -30,6 +30,13 @@ public class MapManager : MonoBehaviour
         BuildMapUI();
         CreateDeckButton();
         CreateHelpButton();
+        var mapCanvas = MapCanvas;
+        if (mapCanvas != null)
+        {
+            var bestiary = UIBuilder.Button(mapCanvas.transform, "Bestiary", "몬스터 도감", 30, MonsterBestiaryView.Open,
+                new Color(0.28f, 0.20f, 0.13f));
+            UIBuilder.SetAnchors((RectTransform)bestiary.transform, new Vector2(0.36f, 0.02f), new Vector2(0.51f, 0.09f));
+        }
 
         if (CoopSession.Active)
         {

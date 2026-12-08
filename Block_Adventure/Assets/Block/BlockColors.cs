@@ -29,7 +29,7 @@ public static class BlockColors
     public static string Name(int id) => id switch
     {
         1 => "칼", 2 => "화염", 3 => "독약", 4 => "방패", 5 => "폭탄",
-        Gold => "보물", Gray => "방해", _ => "?"
+        Gold => "보물", Gray => "방해", TimeBomb => "시한폭탄", _ => "?"
     };
 
     public static string Desc(int id) => id switch
@@ -41,7 +41,8 @@ public static class BlockColors
         4 => $"방패를 모은다. {Tuning.ShieldPerDelay}개마다 몬스터 공격을 1턴 지연.",
         5 => "깨질 때 주변 1칸을 함께 파괴한다. 단, 폭발로 부서진 블록은 효과가 발동하지 않는다.",
         Gold => "줄 클리어/폭탄으로 깨면 골드를 준다.",
-        Gray => "매칭으로는 못 없앤다. 줄을 채워 지우거나 폭탄 등 다른 방법으로 제거.",
+        Gray => "컬러 블록이 섞인 가로줄을 채우거나 폭탄으로 제거한다.",
+        TimeBomb => "컬러 블록이 섞인 가로줄을 지우거나 일반 폭탄으로 해체한다. 시간이 지나면 터져 주변 색 블록을 회색으로 바꾼다.",
         _ => ""
     };
 

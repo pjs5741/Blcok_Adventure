@@ -5,6 +5,7 @@ public sealed class CoopBattleView
 {
     GameObject _waitOverlay;
     Animator _buddyAnimator;
+    public Animator BuddyAnimator => _buddyAnimator;
 
     public void Initialize(Canvas canvas, GameObject owner)
     {
