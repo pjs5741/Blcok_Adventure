@@ -12,6 +12,7 @@ public static class SaveSystem
     {
         public PlayerStats stats;
         public List<DeckEntry> deck;
+        public List<DeckEntry> pocket;
         public int mapSeed;
         public int currentNodeId;
         public List<int> completedNodeIds;
@@ -39,6 +40,7 @@ public static class SaveSystem
         {
             stats = Run.stats,
             deck = Run.deck,
+            pocket = Run.pocket,
             mapSeed = Run.mapState.seed,
             currentNodeId = Run.mapState.currentNodeId,
             completedNodeIds = new List<int>(Run.mapState.completedNodeIds),
@@ -92,7 +94,7 @@ public static class SaveSystem
 
         GameEvents.Reset();
         Run.stats = data.stats;
-        Run.deck = data.deck;
+        Run.RestoreBlocks(data.deck, data.pocket);
         Run.mapState = MapState.GenerateRandom(data.mapSeed, includeMirrorGuardian: true);
         Run.mapState.currentNodeId = data.currentNodeId;
         Run.mapState.completedNodeIds = new HashSet<int>(data.completedNodeIds ?? new List<int>());

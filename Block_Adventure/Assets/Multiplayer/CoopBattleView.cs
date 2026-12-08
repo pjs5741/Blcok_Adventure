@@ -67,5 +67,6 @@ public sealed class CoopBattleView
             sprite.sortingOrder--;
         }
         _buddyAnimator = buddy.GetComponentInChildren<Animator>();
+        CharacterArt.Apply(_buddyAnimator, CoopSession.PartnerCharacter);
     }
 }

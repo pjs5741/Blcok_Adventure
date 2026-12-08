@@ -119,7 +119,7 @@ public class MonsterHud
             ? "판을 90도 회전시킨다."
             : $"판을 눕히고 {Monster.PivotTrialDuration}턴 동안 대기한다. 가로줄 {Monster.PivotTrialGoal}개를 지우면 그로기에 빠지고, 시간이 지나면 판이 선 뒤 광폭화한다.",
         MonsterIntent.SelfCleanse       => "자신의 독·화상을 모두 제거한다.",
-        MonsterIntent.Dispel            => "플레이어의 버프(방패·공격 버프)를 모두 제거한다.",
+        MonsterIntent.Dispel            => "플레이어의 방패·공격 버프·충전을 제거한다.",
         MonsterIntent.Freeze            => $"블록 {Tuning.FreezeCount}개를 얼린다. 언 블록은 색깔 매칭이 안 되고, 줄 클리어로만 지울 수 있다. {Tuning.FreezeTurns}턴 뒤 녹는다.",
         MonsterIntent.TimeBomb          => $"판에 시한폭탄을 설치한다. {Tuning.TimeBombTurns}턴 안에 줄 클리어 등으로 없애지 못하면 터져서 주변이 회색이 된다.",
         MonsterIntent.Devour            => "쌓인 블록을 원형으로 삼켜 소화해버린다. 삼켜진 자리는 구멍이 되어 줄 완성이 어려워진다.",

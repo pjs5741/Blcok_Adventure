@@ -96,7 +96,7 @@ public class ShopManager : MonoBehaviour
             int captured = i;
             bool sold = cardOffers[i] == null;
             GameObject slot = CreateItemSlot(idx * slotW, (idx + 1) * slotW,
-                sold ? "(판매됨)" : BlockColors.Name(cardColorIDs[i]),   // 효과 이름만(모양은 셀로 표시)
+                sold ? "(판매됨)" : BlockColors.Name(cardColorIDs[i]),
                 sold ? 0 : cardPrice,
                 !sold,
                 () => BuyCard(captured),
@@ -142,7 +142,8 @@ public class ShopManager : MonoBehaviour
             UIBuilder.SetAnchors((RectTransform)shapeHost.transform, new Vector2(0.15f, 0.55f), new Vector2(0.85f, 0.9f));
             ShapeMiniView.Build((RectTransform)shapeHost.transform, shapeName, colorID);
             //--- 2026-07-15 이름/가격 세로 범위가 겹쳐 글씨가 포개지던 문제 → 이름(0.42~0.52)·가격(0.29~0.4)으로 분리
-            CreateChildText(slot.transform, "Name", new Vector2(0, 0.42f), new Vector2(1, 0.52f), itemName, 30, Color.white);
+            var keywords = new BlockCardKeywords(rt, rt, new Vector2(0, 0.42f), new Vector2(1, 0.52f), 26);
+            keywords.SetColor(colorID);
             isCard = true;
         }
         else
@@ -188,7 +189,7 @@ public class ShopManager : MonoBehaviour
         if (Run.stats.gold < cardPrice) return;
 
         Run.stats.gold -= cardPrice;
-        Run.deck.Add(new DeckEntry(cardOffers[index].name, cardColorIDs[index]));
+        Run.AddBlock(new DeckEntry(cardOffers[index].name, cardColorIDs[index]));
         Debug.Log($"카드 구매: {cardOffers[index].name} [{BlockColors.Name(cardColorIDs[index])}] (-{cardPrice}골드)");
         cardOffers[index] = null;
         BuildUI();

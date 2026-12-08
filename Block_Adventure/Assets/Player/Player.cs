@@ -20,6 +20,7 @@ public class Player : MonoBehaviour
 
     private PivotActor _pivot;
     private Coroutine _dodgeCo;
+    private Color _characterColor = Color.white;
 
     void Awake()
     {
@@ -30,7 +31,9 @@ public class Player : MonoBehaviour
     void Start()
     {
         spriteRenderer = GetComponent<SpriteRenderer>();
+        if (spriteRenderer != null) _characterColor = spriteRenderer.color;
         animator = GetComponent<Animator>();
+        CharacterArt.Apply(animator, stats.character);
         _pivot = GetComponent<PivotActor>();
         if (_pivot == null) _pivot = gameObject.AddComponent<PivotActor>();
     }
@@ -78,7 +81,7 @@ public class Player : MonoBehaviour
             if (!GameSettingsUI.FlashEffects) yield break;
             spriteRenderer.color = Color.red;
             yield return new WaitForSeconds(0.1f);
-            spriteRenderer.color = Color.white;
+            spriteRenderer.color = _characterColor;
         }
     }
     

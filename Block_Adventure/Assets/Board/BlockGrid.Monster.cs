@@ -347,7 +347,7 @@ public partial class BlockGrid
                 var cell = data.gridArray[x, y];
                 if (cell == null) continue;
                 var bc = cell.GetComponent<BlockColor>();
-                if (bc != null && bc.colorID >= 1 && bc.colorID <= 5 && !bc.IsFrozen) cands.Add(bc);
+                if (bc != null && bc.colorID >= BlockColors.MinEffect && bc.colorID <= BlockColors.MaxEffect && !bc.IsFrozen) cands.Add(bc);
             }
         int n = Mathf.Min(count, cands.Count);
         Vector3 firstPos = Vector3.zero;

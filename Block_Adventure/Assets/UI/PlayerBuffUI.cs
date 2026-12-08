@@ -6,8 +6,8 @@ public class PlayerBuffUI : MonoBehaviour
     Canvas _canvas;
     Player _player;
     BlockGrid _grid;
-    CombatStatusBadge _shield, _attack, _blind;
-    int _lastShield = -1, _lastAttack = -1, _lastBlind = -1;
+    CombatStatusBadge _shield, _attack, _blind, _charge;
+    int _lastShield = -1, _lastAttack = -1, _lastBlind = -1, _lastCharge = -1;
 
     void EnsureBuilt()
     {
@@ -38,7 +38,9 @@ public class PlayerBuffUI : MonoBehaviour
             "누적된 추가 공격력. 몬스터의 디스펠에 당하면 사라진다.");
         _blind = new CombatStatusBadge(rect, "Debuff_Blind", Resources.Load<Sprite>("IntentIcons/Blind"), "시야 가림",
             "숫자가 표시된 턴 동안 쌓인 블록이 가려진다.");
-        _lastShield = _lastAttack = _lastBlind = -1;
+        _charge = new CombatStatusBadge(rect, "Buff_Charge", BlockColors.Icon(BlockColors.Charge), "충전",
+            BlockColors.Desc(BlockColors.Charge));
+        _lastShield = _lastAttack = _lastBlind = _lastCharge = -1;
     }
 
     void Update()
@@ -49,15 +51,18 @@ public class PlayerBuffUI : MonoBehaviour
         int shield = _player.stats.shieldStacks;
         int attack = Mathf.RoundToInt(_player.stats.buffAttack);
         int blind = _grid != null ? _grid.BlindTurnsRemaining : 0;
-        if (shield == _lastShield && attack == _lastAttack && blind == _lastBlind) return;
+        int charge = _player.stats.chargeStacks;
+        if (shield == _lastShield && attack == _lastAttack && blind == _lastBlind && charge == _lastCharge) return;
         _lastShield = shield;
         _lastAttack = attack;
         _lastBlind = blind;
+        _lastCharge = charge;
 
-        int total = (shield > 0 ? 1 : 0) + (attack > 0 ? 1 : 0) + (blind > 0 ? 1 : 0);
+        int total = (shield > 0 ? 1 : 0) + (attack > 0 ? 1 : 0) + (blind > 0 ? 1 : 0) + (charge > 0 ? 1 : 0);
         int slot = 0;
         Place(_shield, shield, false, total, ref slot);
         Place(_attack, attack, true, total, ref slot);
+        Place(_charge, charge, false, total, ref slot);
         Place(_blind, blind, false, total, ref slot);
     }
 

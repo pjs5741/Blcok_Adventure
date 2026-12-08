@@ -4,11 +4,12 @@ using UnityEngine.UI;
 //--- 2026-08-10 전투 화면 왼쪽의 상시 조작 가이드. 처음 하는 플레이어가 키를 추측하지 않도록 이미지+실제 텍스트를 함께 표시한다.
 public static class BattleControlsGuide
 {
-    public static void Create()
+    public static Text Create()
     {
-        if (GameObject.Find("BattleControlsGuide") != null) return;
+        var existing = GameObject.Find("BattleControlsGuide");
+        if (existing != null) return existing.transform.Find("Root/SwapHint")?.GetComponent<Text>();
         var sprite = Resources.Load<Sprite>("UI/ControlsGuide-v1");
-        if (sprite == null) { Debug.LogWarning("조작 가이드 이미지를 찾을 수 없음: UI/ControlsGuide-v1"); return; }
+        if (sprite == null) { Debug.LogWarning("조작 가이드 이미지를 찾을 수 없음: UI/ControlsGuide-v1"); return null; }
 
         var canvasGo = new GameObject("BattleControlsGuide", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         var canvas = canvasGo.GetComponent<Canvas>();
@@ -26,18 +27,18 @@ public static class BattleControlsGuide
         root.GetComponent<CanvasGroup>().alpha = 1f;   // 자식 Text까지 흐려지지 않게 불투명 유지
 
         var art = UIBuilder.NewUI("KeyboardArt", root.transform, typeof(RectTransform), typeof(Image));
-        UIBuilder.SetAnchors((RectTransform)art.transform, new Vector2(0.02f, 0.29f), new Vector2(0.98f, 0.99f));
+        UIBuilder.SetAnchors((RectTransform)art.transform, new Vector2(0.02f, 0.42f), new Vector2(0.98f, 0.99f));
         var image = art.GetComponent<Image>(); image.sprite = sprite; image.preserveAspect = true; image.raycastTarget = false;
 
         // 이미지 아래에 바로 붙는 단일 설명부. 키캡과 설명이 좌우로 따로 놀지 않도록 한 줄씩 정렬한다.
-        MakeLabel(root.transform, "Move", "방향키", "이동", 0.205f, 0.275f);
-        MakeLabel(root.transform, "Rotate", "A / S", "회전", 0.135f, 0.205f);
-        MakeLabel(root.transform, "Drop", "SPACE", "즉시 놓기", 0.065f, 0.135f);
+        MakeLabel(root.transform, "Move", "방향키", "이동", 0.34f, 0.41f);
+        MakeLabel(root.transform, "Rotate", "A / S", "회전", 0.27f, 0.34f);
+        MakeLabel(root.transform, "Drop", "SPACE", "즉시 놓기", 0.20f, 0.27f);
 
-        var hint = UIBuilder.Text(root.transform, "Hint", "같은 색을 맞추고 줄을 완성하세요", 18,
-            new Color(0.84f, 0.88f, 0.96f), TextAnchor.MiddleCenter);
-        UIBuilder.SetAnchors(hint.rectTransform, new Vector2(0.04f, 0.005f), new Vector2(0.96f, 0.06f));
+        var hint = UIBuilder.Text(root.transform, "SwapHint", "C 홀드\nV 주머니", 22, Color.white, TextAnchor.MiddleCenter);
+        UIBuilder.SetAnchors(hint.rectTransform, new Vector2(0.04f, 0.025f), new Vector2(0.96f, 0.19f));
         hint.font = UIFont.Bold; hint.raycastTarget = false; AddOutline(hint);
+        return hint;
     }
 
     static void MakeLabel(Transform parent, string name, string keys, string action, float y0, float y1)

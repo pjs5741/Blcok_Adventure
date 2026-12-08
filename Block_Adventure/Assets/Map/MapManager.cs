@@ -242,6 +242,7 @@ public class MapManager : MonoBehaviour
                 UpdateCoopHint();
                 CoopClient.Instance?.SendNodeDone();
             }
+            else SaveSystem.Save();
         });
     }
 }

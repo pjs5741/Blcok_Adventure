@@ -18,8 +18,11 @@ public class CoopLobby : MonoBehaviour
     private float _connectTimer;
     private bool _helloReceived, _timedOut;
 
-    public void Begin(Transform canvas)
+    private PlayerCharacter _character;
+
+    public void Begin(Transform canvas, PlayerCharacter character = PlayerCharacter.Adventurer)
     {
+        _character = character;
         Build(canvas);
         _c = CoopClient.GetOrCreate();
         _c.OnHello       += HandleHello;
@@ -62,8 +65,9 @@ public class CoopLobby : MonoBehaviour
         CoopSession.Active = true;
         CoopSession.PlayerId = d.playerIndex;
         CoopSession.Seed = d.seed;
+        CoopSession.PartnerCharacter = (PlayerCharacter)d.partnerCharacter;
         Unsubscribe();
-        Run.StartNew();                                    // 협동 새 런(덱/스탯/유물 초기화)
+        Run.StartNew(_character);                                    // 협동 새 런(덱/스탯/유물 초기화)
         Run.mapState = MapState.GenerateRandom(d.seed);    // 시드로 공유 맵(양쪽 동일)
         SceneManager.LoadScene("MapScene");
     }
@@ -195,7 +199,7 @@ public class CoopLobby : MonoBehaviour
     void ToggleReady()
     {
         _ready = !_ready;
-        _c.SetReady(_ready);
+        _c.SetReady(_ready, _character);
         var t = _readyBtn.GetComponentInChildren<Text>();
         if (t != null) t.text = _ready ? "준비 완료" : "준비";
     }

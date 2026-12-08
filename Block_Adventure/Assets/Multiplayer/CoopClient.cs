@@ -47,7 +47,7 @@ public class CoopClient : MonoBehaviour
 
     [Serializable] public class RoomInfo { public string id; public string host; public int count; public bool started; }
     public class RoomState { public string host, guest; public bool hostReady, guestReady; }
-    public class GameStartData { public int seed, playerIndex, monsterHp, monsterMaxHp; }
+    public class GameStartData { public int seed, playerIndex, monsterHp, monsterMaxHp, partnerCharacter; }
     public class ResolveData { public int monsterHp, monsterMaxHp, ownDamage, partnerDamage, attackCountdown, turnId, nodeId, intentSeed, nextIntentSeed, shieldSpent, partnerShieldSpent, partnerGridWidth, partnerGridHeight; public bool monsterDead, battleEnd; public string intent; public string nextIntent; public int[] partnerGrid; }
 
     public class PatternCompleteData { public int turnId, nodeId, devouredBlocks, partnerGridWidth, partnerGridHeight; public int[] partnerGrid; }
@@ -63,6 +63,7 @@ public class CoopClient : MonoBehaviour
         public RoomInfo[] rooms;
         public string roomId; public bool youAreHost; public int playerIndex;
         public string host, guest; public bool hostReady, guestReady;
+        public int partnerCharacter;
         public string from, text;
         public int seed, monsterHp, monsterMaxHp, nodeId, ownDamage, partnerDamage, monsterSeed, attackCountdown, turnId, expectedTurnId, initialIntentSeed, intentSeed, nextIntentSeed, shieldSpent, partnerShieldSpent, devouredBlocks, partnerGridWidth, partnerGridHeight; public bool monsterDead, battleEnd;
         public string intent; public string nextIntent; public string initialIntent; public int[] partnerGrid;
@@ -134,7 +135,8 @@ public class CoopClient : MonoBehaviour
     public void CreateRoom()          => Send("{\"type\":\"createRoom\"}");
     public void JoinRoom(string id)   => Send($"{{\"type\":\"joinRoom\",\"roomId\":\"{Esc(id)}\"}}");
     public void LeaveRoom()           => Send("{\"type\":\"leaveRoom\"}");
-    public void SetReady(bool ready)  => Send($"{{\"type\":\"ready\",\"ready\":{(ready ? "true" : "false")}}}");
+    public void SetReady(bool ready, PlayerCharacter character = PlayerCharacter.Adventurer)
+        => Send($"{{\"type\":\"ready\",\"ready\":{(ready ? "true" : "false")},\"character\":{(int)character}}}");
     public void StartGame()           => Send("{\"type\":\"startGame\"}");
     //--- 2026-07-20 intents: 이 몹의 인텐트 풀(이름 배열). 방장이 MonsterRegistry에서 뽑아 전달 → 서버가 이 풀로 인텐트 선택(솔로와 동일).
     public void MapSelect(int nodeId, bool isBattle, int monsterHp, int monsterSeed, int attackInterval, string[] intents = null)
@@ -262,7 +264,7 @@ public class CoopClient : MonoBehaviour
             case "lobbyChat":   OnLobbyChat?.Invoke(m.from, m.text); break;
             case "roomChat":    OnRoomChat?.Invoke(m.from, m.text); break;
             case "joinFail":    OnJoinFail?.Invoke(); break;
-            case "gameStart":   PlayerId = m.playerIndex; OnGameStart?.Invoke(new GameStartData { seed = m.seed, playerIndex = m.playerIndex, monsterHp = m.monsterHp, monsterMaxHp = m.monsterMaxHp }); break;
+            case "gameStart":   PlayerId = m.playerIndex; OnGameStart?.Invoke(new GameStartData { seed = m.seed, playerIndex = m.playerIndex, monsterHp = m.monsterHp, monsterMaxHp = m.monsterMaxHp, partnerCharacter = m.partnerCharacter }); break;
             case "goNode":      CoopSession.BattleNodeId = m.nodeId; CoopSession.InitialIntentSeed = m.initialIntentSeed; CoopSession.AttackCountdown = m.attackCountdown; CoopSession.BattleTurnId = m.turnId; CoopSession.InitialIntent = m.initialIntent; OnGoNode?.Invoke(m.nodeId, m.monsterHp, m.monsterMaxHp, m.monsterSeed); break;
             case "battleEnd":   OnBattleEnd?.Invoke(m.nodeId); break;
             case "emote":       OnMapEmote?.Invoke(m.from, m.nodeId); break;

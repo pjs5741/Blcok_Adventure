@@ -27,6 +27,7 @@ public class Room {
     private final WebSocketSession[] players = new WebSocketSession[2]; // 0=방장, 1=참여자
     private final String[] shortIds = new String[2];
     private final boolean[] roomReady = new boolean[2];
+    private final int[] roomCharacter = new int[2];
     private final boolean[] nodeReady = new boolean[2];   //--- 2026-07-07 현재 노드 완료(맵 복귀). 둘 다여야 다음 노드 진행
     private boolean started;      // 게임 시작(맵 단계 진입)
 
@@ -83,15 +84,21 @@ public class Room {
 
     public void addGuest(WebSocketSession guest, String guestId) {
         players[1] = guest;
+        roomCharacter[1] = 0;
         shortIds[1] = guestId;
         send(1, obj("type", "roomJoined", "roomId", id, "youAreHost", false, "playerIndex", 1));
         sendRoomUpdate();
     }
 
-    public synchronized void setReady(WebSocketSession s, boolean ready) {
+    public void setReady(WebSocketSession s, boolean ready) {
+        setReady(s, ready, 0);
+    }
+
+    public synchronized void setReady(WebSocketSession s, boolean ready, int character) {
         int i = indexOf(s);
-        if (i < 0) return;
+        if (i < 0 || started) return;
         roomReady[i] = ready;
+        roomCharacter[i] = character >= 0 && character <= 2 ? character : 0;
         sendRoomUpdate();
     }
 
@@ -110,7 +117,8 @@ public class Room {
         started = true;
         mapSeed = rng.nextInt();
         for (int i = 0; i < 2; i++)
-            send(i, obj("type", "gameStart", "seed", mapSeed, "playerIndex", i));
+            send(i, obj("type", "gameStart", "seed", mapSeed, "playerIndex", i,
+                    "partnerCharacter", roomCharacter[1 - i]));
     }
 
     // ---------- 맵 ----------

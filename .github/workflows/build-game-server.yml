@@ -1,0 +1,89 @@
+name: Build game server
+
+on:
+  push:
+    paths:
+      - 'block-adventure-web/**'
+      - 'Block_Adventure/**'
+      - '.github/workflows/build-game-server.yml'
+  pull_request:
+    paths:
+      - 'block-adventure-web/**'
+      - 'Block_Adventure/**'
+      - '.github/workflows/build-game-server.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: block-adventure-web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            block-adventure-web/*.gradle
+            block-adventure-web/gradle/wrapper/gradle-wrapper.properties
+      - name: Verify WebGL assets
+        run: |
+          for file in static.data static.framework.js static.loader.js static.wasm; do
+            test -s "src/main/resources/static/Build/$file" || exit 1
+          done
+      - name: Test server and build JAR
+        run: ./gradlew --no-daemon test bootJar launcherJar
+      - uses: actions/upload-artifact@v7
+        with:
+          name: block-adventure-server-${{ github.sha }}
+          path: |
+            block-adventure-web/build/libs/*.jar
+            !block-adventure-web/build/libs/*-plain.jar
+          if-no-files-found: error
+          compression-level: 0
+
+  publish-deployment:
+    needs: build
+    if: github.ref == 'refs/heads/refactor/readable-game-structure' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: block-adventure-production
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: block-adventure-server-${{ github.sha }}
+          path: deployment
+      - name: Publish the deployment package
+        working-directory: deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          branch_tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq '.object.sha')
+          if [[ "$branch_tip" != "$GITHUB_SHA" ]]; then
+            exit 0
+          fi
+          mv block-adventure-web-*.jar server.jar
+          sha256sum server.jar | cut -d ' ' -f 1 > server.sha256
+          if ! gh release view auto-deploy --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create auto-deploy server.jar server.sha256 block-adventure-launcher.jar \
+              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "Automatic server deployment" --notes "Server deployment artifacts." \
+              --prerelease --latest=false
+          else
+            gh release upload auto-deploy server.jar block-adventure-launcher.jar --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload auto-deploy server.sha256 --repo "$GITHUB_REPOSITORY" --clobber
+          fi

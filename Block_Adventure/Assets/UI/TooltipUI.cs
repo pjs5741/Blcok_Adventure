@@ -24,6 +24,8 @@ public class TooltipUI : MonoBehaviour
     Canvas _canvas;
     Text _title, _body;
     bool _visible;
+    RectTransform _keywordAnchor;
+    int _keywordFrame = -1;
 
     void Awake()
     {
@@ -89,6 +91,21 @@ public class TooltipUI : MonoBehaviour
 
     public void ShowTip(string title, string body)
     {
+        if (_keywordFrame >= 0) return;
+        ShowContent(title, body);
+        PositionAtMouse();
+    }
+
+    public void ShowKeyword(RectTransform card, string title, string body)
+    {
+        _keywordAnchor = card;
+        _keywordFrame = Time.frameCount;
+        ShowContent(title, body);
+        PositionBesideCard();
+    }
+
+    void ShowContent(string title, string body)
+    {
         if (_panel == null) return;
         _title.text = title;
         _body.text = body;
@@ -96,11 +113,12 @@ public class TooltipUI : MonoBehaviour
         _panel.gameObject.SetActive(true);
         Canvas.ForceUpdateCanvases();
         LayoutContent();
-        PositionAtMouse();
     }
 
     public void HideTip()
     {
+        _keywordAnchor = null;
+        _keywordFrame = -1;
         _visible = false;
         if (_panel != null) _panel.gameObject.SetActive(false);
     }
@@ -111,11 +129,44 @@ public class TooltipUI : MonoBehaviour
         if (_instance != null) _instance.HideTip();
     }
 
+    public static void HideHover()
+    {
+        if (_instance != null && _instance._keywordFrame < 0) _instance.HideTip();
+    }
+
     void LateUpdate()
     {
         if (!_visible) return;
         if (_lastCanvasSize != ((RectTransform)_canvas.transform).rect.size) LayoutContent();
-        PositionAtMouse();
+        if (_keywordFrame < 0)
+        {
+            PositionAtMouse();
+            return;
+        }
+        if (_keywordAnchor == null || !_keywordAnchor.gameObject.activeInHierarchy
+            || (Time.frameCount != _keywordFrame && Input.GetMouseButtonDown(0)))
+        {
+            HideTip();
+            return;
+        }
+        PositionBesideCard();
+    }
+
+    void PositionBesideCard()
+    {
+        var parentCanvas = _keywordAnchor.GetComponentInParent<Canvas>();
+        Camera camera = parentCanvas != null && parentCanvas.renderMode != RenderMode.ScreenSpaceOverlay
+            ? parentCanvas.worldCamera : null;
+        Vector2 left = RectTransformUtility.WorldToScreenPoint(camera,
+            _keywordAnchor.TransformPoint(new Vector3(_keywordAnchor.rect.xMin, _keywordAnchor.rect.yMax)));
+        Vector2 right = RectTransformUtility.WorldToScreenPoint(camera,
+            _keywordAnchor.TransformPoint(new Vector3(_keywordAnchor.rect.xMax, _keywordAnchor.rect.yMax)));
+        Vector2 size = _panel.anchorMax - _panel.anchorMin;
+        const float gap = 0.012f;
+        float x = right.x / Screen.width + gap;
+        if (x + size.x > 1f) x = left.x / Screen.width - size.x - gap;
+        var position = new Vector2(Mathf.Clamp(x, 0f, 1f - size.x), Mathf.Clamp(right.y / Screen.height, size.y, 1f));
+        UIBuilder.SetRect(_panel, position, size, Vector2.up);
     }
 
     void PositionAtMouse()

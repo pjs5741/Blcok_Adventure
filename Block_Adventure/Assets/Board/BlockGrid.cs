@@ -32,7 +32,7 @@ public partial class BlockGrid : MonoBehaviour
         spawner = FindFirstObjectByType<BlockSpawner>();
         //--- 2026-07-01 Player 미배치 시 크래시 방지 (없으면 기본 스탯으로 폴백)
         var player = FindFirstObjectByType<Player>();
-        playerStats = player != null ? player.stats : (Run.IsInitialized ? Run.stats : new PlayerStats());
+        playerStats = player != null && player.stats != null ? player.stats : (Run.IsInitialized ? Run.stats : new PlayerStats());
 
         //--- 2026-06-30 블록 호버 툴팁 부착 (마우스 올린 칸의 색/효과 표시)
         var hover = GetComponent<BlockHoverTooltip>() ?? gameObject.AddComponent<BlockHoverTooltip>();
@@ -134,6 +134,8 @@ public partial class BlockGrid : MonoBehaviour
 
     public void AddToGrid(Transform blockParent)
     {
+        if (TryGetLineCut(blockParent, out var cut)) _placedLineCut = (blockParent, cut);
+
         foreach (Transform child in blockParent)
         {
             int x = Mathf.RoundToInt(child.position.x);

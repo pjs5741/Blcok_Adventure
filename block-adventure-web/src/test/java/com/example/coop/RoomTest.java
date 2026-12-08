@@ -23,8 +23,8 @@ class RoomTest {
         guest = new TestPlayer("guest");
         room = new Room("P1", host.session, "P1", new WebSocketMessenger(mapper));
         room.addGuest(guest.session, "P2");
-        room.setReady(host.session, true);
-        room.setReady(guest.session, true);
+        room.setReady(host.session, true, 1);
+        room.setReady(guest.session, true, 2);
         room.startByHost(host.session);
         room.onNodeDone(host.session);
         room.onNodeDone(guest.session);
@@ -33,6 +33,14 @@ class RoomTest {
     @AfterEach
     void closeRoom() {
         room.close(host.session);
+    }
+
+    @Test
+    void gameStartSendsTheOtherPlayersSelectedCharacter() {
+        assertThat(host.messages("gameStart")).singleElement()
+                .satisfies(message -> assertThat(message.path("partnerCharacter").asInt()).isEqualTo(2));
+        assertThat(guest.messages("gameStart")).singleElement()
+                .satisfies(message -> assertThat(message.path("partnerCharacter").asInt()).isEqualTo(1));
     }
 
     @Test

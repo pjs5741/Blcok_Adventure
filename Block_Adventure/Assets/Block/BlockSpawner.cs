@@ -1,6 +1,7 @@
 ﻿using UnityEngine;
 using System.Collections.Generic;
 using System.Linq;
+using UnityEngine.UI;
 
 public class BlockSpawner : MonoBehaviour
 {
@@ -30,7 +31,9 @@ public class BlockSpawner : MonoBehaviour
     private NextBlock _currentBlock;        // 지금 조작 중인 블록의 원본 정보 (홀드용)
     private BlockMovement _activeMovement;  // 지금 조작 중인 블록
     private NextBlock? _holdSlot;           // 홀드 슬롯 (비어있으면 null)
-    private bool _holdUsedThisTurn;         // 이번 턴 홀드 사용 여부 (락 전 1회 제한)
+    private bool _swapUsedThisTurn;
+    private NextBlock? _pocketDisplacedBlock;
+    private Text _swapHint;
 
     // 색상 정의용 구조체 (ID와 색상값 짝꿍)
     [System.Serializable]
@@ -70,12 +73,13 @@ public class BlockSpawner : MonoBehaviour
             return;
         }
 
-        _holdUsedThisTurn = false;   // 새 턴 → 홀드 다시 가능
+        _swapUsedThisTurn = false;
         EnsureBuffer();
         NextBlock nb = _previewBuffer[0];
         _previewBuffer.RemoveAt(0);
         SpawnFrom(nb);
         RefreshPreviewUI();
+        RefreshSwapHint();
     }
 
     // 미리보기 버퍼를 최소 (현재 1 + 미리보기 PREVIEW_AHEAD)개로 채움. 모양은 셔플백, 색은 랜덤으로 미리 확정.
@@ -123,7 +127,7 @@ public class BlockSpawner : MonoBehaviour
     // [홀드 유물] 현재 블록을 홀드 슬롯에 보관(또는 슬롯의 블록과 교환). 락 전 1회만.
     public void HoldCurrent()
     {
-        if (!HasHoldRelic() || _holdUsedThisTurn || _activeMovement == null) return;
+        if (!HasHoldRelic() || !CanSwap()) return;
         AudioManager.Play(GameSound.UiConfirm);
 
         Destroy(_activeMovement.gameObject);
@@ -145,16 +149,68 @@ public class BlockSpawner : MonoBehaviour
             SpawnFrom(held);
         }
 
-        _holdUsedThisTurn = true;
+        _swapUsedThisTurn = true;
         RefreshPreviewUI();
         RefreshHoldUI();
+        RefreshSwapHint();
+    }
+
+    public void UsePocket()
+    {
+        if (!CanSwap() || Run.pocket.Count == 0) return;
+        var entry = Run.pocket[0];
+        var prefab = LoadBlock(entry.blockName);
+        if (prefab == null) return;
+
+        _swapUsedThisTurn = true;
+        _pocketDisplacedBlock = _currentBlock;
+        Destroy(_activeMovement.gameObject);
+        SpawnFrom(new NextBlock { prefab = prefab, colorID = entry.colorID, color = BlockColors.Get(entry.colorID) });
+        RefreshPreviewUI();
+        RefreshSwapHint();
+    }
+
+    bool CanSwap() => !_swapUsedThisTurn && _activeMovement != null && _activeMovement.enabled;
+
+    public void ConfirmPlacement(BlockMovement movement)
+    {
+        if (movement != _activeMovement || !(_pocketDisplacedBlock is { } displaced)) return;
+
+        Run.pocket.RemoveAt(0);
+        _previewBuffer.Insert(0, displaced);
+        _pocketDisplacedBlock = null;
+        RefreshPreviewUI();
+        RefreshSwapHint();
+    }
+
+    public void BindSwapHint(Text hint)
+    {
+        _swapHint = hint;
+        RefreshSwapHint();
+    }
+
+    void RefreshSwapHint()
+    {
+        if (_swapHint == null) return;
+
+        string pocket = Run.pocket.Count == 0 ? "주머니 비었음"
+            : $"{BlockColors.Name(Run.pocket[0].colorID)} · 총 {Run.pocket.Count}개";
+        string hold = HasHoldRelic() ? "C 홀드" : "C 홀드 · 유물 필요";
+        _swapHint.text = $"{hold}\nV {pocket}";
+        _swapHint.color = _swapUsedThisTurn ? new Color(0.62f, 0.65f, 0.71f) : Color.white;
     }
 
     // [천리안 유물] 다음 N개 블록 미리보기 정보
     public List<NextBlock> PeekNext(int count)
     {
         EnsureBuffer();
-        return _previewBuffer.GetRange(0, Mathf.Min(count, _previewBuffer.Count));
+        var next = _previewBuffer.GetRange(0, Mathf.Min(count, _previewBuffer.Count));
+        if (_pocketDisplacedBlock is { } displaced && count > 0)
+        {
+            next.Insert(0, displaced);
+            if (next.Count > count) next.RemoveAt(count);
+        }
+        return next;
     }
 
     public NextBlock? HeldBlock => _holdSlot;
@@ -279,23 +335,8 @@ public class BlockSpawner : MonoBehaviour
         return newBlock;
     }
 
-    // Resources/BlockIcons/ 폴더에서 아이콘 PNG 로드
-    // 1=Sword, 2=Fist, 3=Potion, 4=Shield, 5=Bomb
-    public Sprite LoadIconSprite(int iconID)
-    {
-        string name = iconID switch
-        {
-            1 => "Sword",
-            2 => "Fire",
-            3 => "Potion",
-            4 => "Shield",
-            5 => "Bomb",
-            _ => null
-        };
-        if (name == null) return null;
-        return Resources.Load<Sprite>($"BlockIcons/{name}");
-    }
-    
+    public Sprite LoadIconSprite(int iconID) => BlockColors.Icon(iconID);
+
     void RefillQueue()
     {
         _shuffleQueue = new List<DeckCard>(_deck);
@@ -308,9 +349,15 @@ public class BlockSpawner : MonoBehaviour
 
     public void AddBlockToPool(GameObject prefab, int colorID)
     {
+        Run.AddBlock(new DeckEntry(prefab.name, colorID));
+        if (BlockColors.IsConsumable(colorID))
+        {
+            RefreshSwapHint();
+            return;
+        }
+
         DeckCard card = new DeckCard { prefab = prefab, colorID = colorID };
         _deck.Add(card);
-        Run.deck.Add(new DeckEntry(prefab.name, colorID));
         // 현재 큐 랜덤 위치에 끼워넣어 곧 등장하도록
         int insertAt = Random.Range(0, _shuffleQueue.Count + 1);
         _shuffleQueue.Insert(insertAt, card);
@@ -333,6 +380,7 @@ public class BlockSpawner : MonoBehaviour
     public List<(string shape, int color)> GetDrawPile()
     {
         var list = new List<(string, int)>();
+        if (_pocketDisplacedBlock is { } displaced) list.Add((displaced.prefab.name, displaced.colorID));
         foreach (var c in _shuffleQueue) if (c.prefab != null) list.Add((c.prefab.name, c.colorID));
         foreach (var nb in _previewBuffer) if (nb.prefab != null) list.Add((nb.prefab.name, nb.colorID));
         return list;

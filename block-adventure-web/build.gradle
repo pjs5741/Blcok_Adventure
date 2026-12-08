@@ -1,3 +1,8 @@
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.DigestOutputStream
+import java.security.MessageDigest
+
 plugins {
     id 'java'
     id 'org.springframework.boot' version '3.3.0'
@@ -20,11 +25,60 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-web'
     // 2026-07-01 협동 멀티플레이용 WebSocket
     implementation 'org.springframework.boot:spring-boot-starter-websocket'
+    implementation 'org.xerial:sqlite-jdbc:3.53.1.0'
+    implementation 'com.maxmind.db:maxmind-db:3.1.1'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
 }
 
 tasks.named('test') {
     useJUnitPlatform()
+}
+
+def geoArchiveName = 'dbip-city-lite-2026-12.mmdb.gz'
+def geoArchive = layout.buildDirectory.file("visit-geo/${geoArchiveName}")
+def downloadVisitGeoDatabase = tasks.register('downloadVisitGeoDatabase') {
+    outputs.file(geoArchive)
+    doLast {
+        def archive = geoArchive.get().asFile
+        archive.parentFile.mkdirs()
+        def temp = File.createTempFile('geo-', '.part', archive.parentFile)
+        try {
+            def url = new URI("https://dbip.mirror.framasoft.org/files/${geoArchiveName}").toURL()
+            def connection = url.openConnection()
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 60_000
+            def digest = MessageDigest.getInstance('SHA-256')
+            connection.inputStream.withCloseable { input ->
+                temp.withOutputStream { output ->
+                    input.transferTo(new DigestOutputStream(output, digest))
+                }
+            }
+            def expected = '9d04994aff5295a26485012de9ef78510b62d2855f23b770f6934235afc12ae4'
+            if (HexFormat.of().formatHex(digest.digest()) != expected) {
+                throw new GradleException('Unexpected DB-IP archive checksum')
+            }
+            Files.move(temp.toPath(), archive.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            temp.delete()
+        }
+    }
+}
+
+tasks.named('bootJar') {
+    dependsOn downloadVisitGeoDatabase
+    from(geoArchive) { into 'BOOT-INF/classes/geo' }
+}
+
+sourceSets {
+    launcher
+}
+
+tasks.register('launcherJar', Jar) {
+    from sourceSets.launcher.output
+    archiveFileName = 'block-adventure-launcher.jar'
+    manifest {
+        attributes 'Main-Class': 'com.example.deploy.ServerLauncher'
+    }
 }
 
 // 다른 기기(IPv4)에서 서버에 접속하도록 JVM을 IPv4로 강제(IPv6 전용 바인딩 회피)

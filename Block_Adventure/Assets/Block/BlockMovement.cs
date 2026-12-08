@@ -48,6 +48,7 @@ public class BlockMovement : MonoBehaviour
         else if (Input.GetKeyDown(KeyCode.S)) RotateBlock(-90);
         else if (Input.GetKeyDown(KeyCode.Space)) LockBlock();
         else if (Input.GetKeyDown(KeyCode.C)) { mySpawner.HoldCurrent(); return; }  // 홀드 유물 (없으면 내부에서 무시)
+        else if (Input.GetKeyDown(KeyCode.V)) { mySpawner.UsePocket(); return; }
     }
 
     // --- (이 아래는 기존 함수들 그대로 유지) ---
@@ -102,6 +103,8 @@ public class BlockMovement : MonoBehaviour
         SetTransparency(endAlpha);
 
         myGrid.AddToGrid(transform);
+        mySpawner?.ConfirmPlacement(this);
+        VisitAnalytics.FirstBlockPlaced();
         GameManager.Instance?.OnPlayerInputDone();
 
         transform.SetParent(myGrid.transform);

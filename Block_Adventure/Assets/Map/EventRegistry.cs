@@ -4,7 +4,7 @@ using UnityEngine;
 //--- 2026-06-29 이벤트 노드 데이터 + 효과 적용. 유물/몬스터 레지스트리와 같은 정적 목록 패턴.
 // 효과는 전부 Run 상태 조작(상점/보상과 동일). 배경은 Resources/UI/Event의 공용 테마를 재사용한다.
 
-public enum EventEffect { None, Gold, Relic, Card, GridClean, GridGarbage, GridGold }
+public enum EventEffect { None, Gold, Relic, Card, GridClean, GridGarbage, GridGold, GridScrap }
 
 public class EventChoice
 {
@@ -15,9 +15,11 @@ public class EventChoice
     public int goldCost;      // 선택 비용(골드). 부족하면 버튼 비활성
     public EventEffect effect2;   // 보조 효과(위험-보상용, 예: 골드+회색줄)
     public int amount2;
+    public int cardColor;
+    public string cardShape;
 
     public EventChoice(string label, string resultText, EventEffect effect, int amount = 0, int goldCost = 0,
-        EventEffect effect2 = EventEffect.None, int amount2 = 0)
+        EventEffect effect2 = EventEffect.None, int amount2 = 0, int cardColor = 0, string cardShape = null)
     {
         this.label = label;
         this.resultText = resultText;
@@ -26,6 +28,8 @@ public class EventChoice
         this.goldCost = goldCost;
         this.effect2 = effect2;
         this.amount2 = amount2;
+        this.cardColor = cardColor;
+        this.cardShape = cardShape;
     }
 }
 
@@ -107,6 +111,57 @@ public static class EventRegistry
                     EventEffect.Gold, amount: 90, effect2: EventEffect.GridGarbage, amount2: 2),
                 new EventChoice("건드리지 않는다", "불길함을 느끼고 조용히 발길을 돌린다.", EventEffect.None),
             }, "UI/Event/CursedTreasury-v1"),
+
+        new EventDef("멈춘 대장간", "모루 위에 충전 블록이 얹혀 있다. 풀무를 다시 켜면 쌓인 재도 함께 쏟아질 것 같다.",
+            new List<EventChoice>
+            {
+                new EventChoice("풀무를 켠다 (충전 블록, 회색 1줄)", "충전 블록을 건져냈다. 풀무에서 튀어나온 재가 보드에 내려앉았다.",
+                    EventEffect.Card, effect2: EventEffect.GridGarbage, amount2: 1, cardColor: BlockColors.Charge),
+                new EventChoice("절단 블록을 산다 (45골드)", "모루 아래에 보관된 1자 절단 블록을 받았다.",
+                    EventEffect.Card, goldCost: 45, cardColor: BlockColors.LineCutter, cardShape: BlockColors.LineCutterShape),
+                new EventChoice("작업대만 빌린다 (윗줄 1개 정리)", "공구를 빌려 보드 위쪽을 정리했다.", EventEffect.GridClean, amount: 1),
+            }, "UI/Event/AbandonedCamp-v1"),
+
+        new EventDef("두 병의 시약", "연금술사가 독약과 화염 시약을 하나씩 내려놓는다. 빈 병을 두 개 가져갈 여유는 없어 보인다.",
+            new List<EventChoice>
+            {
+                new EventChoice("독약을 받는다", "보랏빛이 도는 병을 건네받았다.", EventEffect.Card, cardColor: 3),
+                new EventChoice("화염 시약을 받는다", "뜨거운 병을 천으로 감싸 챙겼다.", EventEffect.Card, cardColor: 2),
+                new EventChoice("시약 대신 금화를 받는다 (+20)", "빈손으로 갈 바에는 거래 값을 금화로 받기로 했다.", EventEffect.Gold, amount: 20),
+            }, "UI/Event/StrangeEncounter-v1"),
+
+        new EventDef("잔해 감정사", "수집상이 보드에 박힌 회색 잔해를 들여다본다. 그에게는 평범한 잔해도 연구 재료다.",
+            new List<EventChoice>
+            {
+                new EventChoice("잔해를 넘긴다 (회색 최대 12칸 제거)", "감정사가 보드 위쪽부터 회색 잔해를 떼어냈다.", EventEffect.GridScrap, amount: 12),
+                new EventChoice("감정사의 금괴를 산다 (15골드)", "금괴 한 줄을 보드에 실었다.", EventEffect.GridGold, amount: 1, goldCost: 15),
+            }, "UI/Event/StrangeEncounter-v1"),
+
+        new EventDef("봉인된 금제함", "제단 아래 쇠사슬에 묶인 함이 있다. 걸쇠 틈으로 유물이 보이고, 바닥에는 제물로 쓰인 금화가 남아 있다.",
+            new List<EventChoice>
+            {
+                new EventChoice("봉인을 푼다 (25골드, 회색 1줄)", "함에서 유물을 꺼내자 천장의 잔해가 떨어졌다.", EventEffect.Relic,
+                    goldCost: 25, effect2: EventEffect.GridGarbage, amount2: 1),
+                new EventChoice("바닥의 금화만 챙긴다 (+25)", "걸쇠에 손대지 않고 제물로 쓰인 금화만 주웠다.", EventEffect.Gold, amount: 25),
+            }, "UI/Event/AncientAltar-v1"),
+
+        new EventDef("파수꾼의 무기고", "밤샘 근무를 마친 파수꾼이 무기를 정리하고 있다. 방패와 칼 중 하나를 넘겨주겠다고 한다.",
+            new List<EventChoice>
+            {
+                new EventChoice("방패를 받는다 (25골드)", "파수꾼이 쓰던 방패를 챙겼다.", EventEffect.Card, goldCost: 25, cardColor: 4),
+                new EventChoice("공격 블록을 받는다 (25골드)", "파수꾼이 손질한 장비를 챙겼다.", EventEffect.Card, goldCost: 25, cardColor: 1),
+                new EventChoice("인사만 한다", "파수꾼과 인사를 나누고 길을 떠났다.", EventEffect.None),
+            }, "UI/Event/AbandonedCamp-v1"),
+
+        new EventDef("무너지는 수문", "수문 뒤에 물과 모래가 고여 있다. 옆에는 금화 주머니가 돌에 걸려 있다.",
+            new List<EventChoice>
+            {
+                new EventChoice("수문을 열게 한다 (35골드, 윗줄 3개 정리)", "관리인이 수문을 열었다. 물살이 보드 위쪽을 쓸어냈다.", EventEffect.GridClean,
+                    amount: 3, goldCost: 35),
+                new EventChoice("금화 주머니를 당긴다 (+45, 회색 1줄)", "금화를 건졌지만 돌이 풀리며 잔해가 쏟아졌다.", EventEffect.Gold,
+                    amount: 45, effect2: EventEffect.GridGarbage, amount2: 1),
+                new EventChoice("수문에서 물러난다", "흔들리는 수문을 두고 자리를 피했다.", EventEffect.None),
+            }, "UI/Event/CursedTreasury-v1"),
     };
 
     // 효과(주+보조) 적용 + 결과 보조 텍스트(획득/손실 내역) 반환
@@ -114,12 +169,12 @@ public static class EventRegistry
     {
         if (c.goldCost > 0) Run.stats.gold = Mathf.Max(0, Run.stats.gold - c.goldCost);
 
-        string d1 = ApplyOne(c.effect, c.amount);
+        string d1 = ApplyOne(c.effect, c.amount, c.cardColor, c.cardShape);
         string d2 = ApplyOne(c.effect2, c.amount2);
         return string.IsNullOrEmpty(d2) ? d1 : (d1 + " " + d2).Trim();
     }
 
-    static string ApplyOne(EventEffect effect, int amount)
+    static string ApplyOne(EventEffect effect, int amount, int cardColor = 0, string cardShape = null)
     {
         switch (effect)
         {
@@ -141,15 +196,13 @@ public static class EventRegistry
 
             case EventEffect.Card:
             {
-                var pool = Resources.LoadAll<GameObject>("RewardBlock");
-                if (pool != null && pool.Length > 0)
-                {
-                    var p = pool[Random.Range(0, pool.Length)];
-                    int colorID = Random.Range(BlockColors.MinEffect, BlockColors.MaxEffect + 1);
-                    Run.deck.Add(new DeckEntry(p.name, colorID));
-                    return $"(블록 카드 획득: {p.name} [{BlockColors.Name(colorID)}])";
-                }
-                return "(하지만 얻을 블록이 없었다)";
+                var prefab = cardShape == null ? RollEventBlock() : Resources.Load<GameObject>($"Block/{cardShape}");
+                if (prefab == null) return "(하지만 얻을 블록이 없었다)";
+                int colorID = cardColor == 0 ? Random.Range(BlockColors.MinEffect, BlockColors.MaxEffect + 1) : cardColor;
+                Run.AddBlock(new DeckEntry(prefab.name, colorID));
+                if (BlockColors.IsConsumable(colorID))
+                    return $"({BlockColors.Name(colorID)} 블록을 주머니에 추가)";
+                return $"({BlockColors.Name(colorID)} 블록 카드 획득)";
             }
 
             case EventEffect.GridClean:
@@ -163,9 +216,33 @@ public static class EventRegistry
                 AddGoldRows(amount);
                 return $"(금 블럭 {amount}줄 추가 — 줄/폭탄으로 깨면 골드)";
 
+            case EventEffect.GridScrap:
+                return $"(회색 블록 {ScrapGrayCells(amount)}칸 제거)";
+
             default:
                 return "";
         }
+    }
+
+    static GameObject RollEventBlock()
+    {
+        var pool = Resources.LoadAll<GameObject>("RewardBlock");
+        return pool.Length > 0 ? pool[Random.Range(0, pool.Length)] : null;
+    }
+
+    static int ScrapGrayCells(int count)
+    {
+        var snap = Run.gridSnapshot;
+        if (snap == null) return 0;
+        int cleared = 0;
+        for (int y = snap.GetLength(1) - 1; y >= 0 && cleared < count; y--)
+            for (int x = 0; x < snap.GetLength(0) && cleared < count; x++)
+                if (snap[x, y] == BlockColors.Gray)
+                {
+                    snap[x, y] = 0;
+                    cleared++;
+                }
+        return cleared;
     }
 
     // 가장 위쪽(위험한) 차 있는 줄부터 count개 비움. 실제 비운 줄 수 반환.

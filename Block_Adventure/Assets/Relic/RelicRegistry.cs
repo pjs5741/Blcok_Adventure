@@ -16,6 +16,11 @@ public static class RelicRegistry
         () => new Relic_Clairvoyance(),
         () => new Relic_Hold(),
         () => new Relic_Glasses(),
+        () => new Relic_GuardCoil(),
+        () => new Relic_TemperedEdge(),
+        () => new Relic_BlastCell(),
+        () => new Relic_Still(),
+        () => new Relic_FilterFlask(),
     };
 
     public static Relic GetRandom() => All[UnityEngine.Random.Range(0, All.Length)]();

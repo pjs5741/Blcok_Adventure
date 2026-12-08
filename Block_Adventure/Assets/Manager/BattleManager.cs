@@ -30,9 +30,8 @@ public class BattleManager : MonoBehaviour
     {
         if (!HasLivingMonster()) yield break;
 
-        IconEffects.Apply(ctx, currentMonster);
-
-        float finalDamage = player.stats.EffectiveDamage * ctx.damageMultiplier;
+        float chargeDamage = IconEffects.Apply(ctx, currentMonster);
+        float finalDamage = player.stats.EffectiveDamage * ctx.damageMultiplier + chargeDamage;
         if (finalDamage <= 0f) yield break;
 
         //--- 2026-07-21 [테스트] 한방킬: 실제 공격(데미지>0)이면 몹 최대체력만큼 줘서 즉사시킴
@@ -93,7 +92,10 @@ public class BattleManager : MonoBehaviour
         }
 
         if (spent > 0 && Run.IsInitialized)
+        {
             Run.stats.shieldStacks = Mathf.Max(0, Run.stats.shieldStacks - spent);
+            Run.stats.AddCharge(spent / Tuning.ShieldPerDelay * Run.stats.chargePerGuard);
+        }
 
         int turns = spent / Tuning.ShieldPerDelay + partnerSpent / Tuning.ShieldPerDelay;
         monster.SetAttackCountdown((int)System.Math.Min(int.MaxValue, (long)monster.AttackCountdown + turns));

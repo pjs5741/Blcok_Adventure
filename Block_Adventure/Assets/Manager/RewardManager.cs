@@ -5,6 +5,8 @@ using System.Collections.Generic;
 
 public class RewardManager : MonoBehaviour
 {
+    private const int RewardLabelSize = 60;
+
     public static RewardManager Instance;
 
     [Header("UI")]
@@ -23,6 +25,7 @@ public class RewardManager : MonoBehaviour
     private Relic _pendingRelic;   // 이번 보상에서 줄 유물 (엘리트/보스에서만, 중복 제외하고 미리 뽑음)
     //--- 2026-07-15 골드도 블록/유물처럼 "버튼(슬롯)"으로 표시 (기존 떠 있는 텍스트 → 버튼). 클릭 시 획득.
     private Button goldButton;
+    private Text goldAmount;
     private int _pendingGold;
 
     void Awake()
@@ -37,16 +40,46 @@ public class RewardManager : MonoBehaviour
         relicButton.onClick.AddListener(() => AudioManager.Play(GameSound.Reward));
         skipButton.onClick.AddListener(() => AudioManager.Play(GameSound.UiCancel));
 
-        //--- 2026-07-15 골드 버튼 동적 생성(블록/유물 버튼과 같은 슬롯 스타일). RealignButtons가 위치 관리.
-        goldButton = UIBuilder.Button(rewardSelectPanel.transform, "GoldButton", "골드 획득", 34, ClickGoldButton, new Color(0.55f, 0.45f, 0.15f));
-        goldButton.gameObject.SetActive(false);
-
         //--- 2026-08-24 WebGL 보상 글씨 가독성: 씬에 저장된 LegacyRuntime 폰트는 WebGL에서 한글이
         // 매우 흐리거나 거의 안 보일 수 있다. 보상 패널의 기존 Text까지 프로젝트 한글 폰트로 강제한다.
         NormalizeRewardTypography();
+        CreateGoldButton();
 
         cardSelectPanel.SetActive(false);
         rewardSelectPanel.SetActive(false);
+    }
+
+    void CreateGoldButton()
+    {
+        goldButton = UIBuilder.Button(rewardSelectPanel.transform, "GoldButton", null, RewardLabelSize,
+            ClickGoldButton, new Color(0.55f, 0.45f, 0.15f));
+        var content = UIBuilder.NewUI("CoinAndAmount", goldButton.transform, typeof(RectTransform),
+            typeof(HorizontalLayoutGroup), typeof(ContentSizeFitter));
+        UIBuilder.SetAnchors((RectTransform)content.transform, Vector2.one * 0.5f, Vector2.one * 0.5f);
+        var layout = content.GetComponent<HorizontalLayoutGroup>();
+        layout.childAlignment = TextAnchor.MiddleCenter;
+        layout.spacing = 14f;
+        layout.childControlWidth = true;
+        layout.childControlHeight = true;
+        layout.childForceExpandWidth = false;
+        layout.childForceExpandHeight = false;
+        var fitter = content.GetComponent<ContentSizeFitter>();
+        fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        var icon = UIBuilder.Image(content.transform, "Coin", Color.white);
+        icon.sprite = Resources.Load<Sprite>("UI/RewardCoin");
+        icon.raycastTarget = false;
+        icon.preserveAspect = true;
+        icon.gameObject.SetActive(icon.sprite != null);
+        var iconSize = icon.gameObject.AddComponent<LayoutElement>();
+        iconSize.preferredWidth = 76;
+        iconSize.preferredHeight = 76;
+
+        goldAmount = UIBuilder.Text(content.transform, "Amount", "", RewardLabelSize, Color.white, TextAnchor.MiddleCenter);
+        goldAmount.raycastTarget = false;
+        ApplyTypography(goldAmount);
+        goldButton.gameObject.SetActive(false);
     }
 
     void NormalizeRewardTypography()
@@ -60,23 +93,25 @@ public class RewardManager : MonoBehaviour
         if (panel == null) return;
         foreach (var text in panel.GetComponentsInChildren<Text>(true))
         {
-            text.font = UIFont.Bold;
-            Color c = text.color;
-            c.a = 1f;
-            text.color = c;
-
             if (text.gameObject.name == "TitleText") text.fontSize = Mathf.Max(text.fontSize, 72);
             else if (text.transform.parent != null && text.transform.parent.GetComponent<Button>() != null)
-                text.fontSize = Mathf.Max(text.fontSize, 36);
-
-            if (text.GetComponent<Outline>() == null)
-            {
-                var outline = text.gameObject.AddComponent<Outline>();
-                outline.effectColor = new Color(0f, 0f, 0f, 0.92f);
-                outline.effectDistance = new Vector2(2f, -2f);
-                outline.useGraphicAlpha = true;
-            }
+                text.fontSize = RewardLabelSize;
+            ApplyTypography(text);
         }
+    }
+
+    static void ApplyTypography(Text text)
+    {
+        text.font = UIFont.Bold;
+        Color c = text.color;
+        c.a = 1f;
+        text.color = c;
+
+        if (text.GetComponent<Outline>() != null) return;
+        var outline = text.gameObject.AddComponent<Outline>();
+        outline.effectColor = new Color(0f, 0f, 0f, 0.92f);
+        outline.effectDistance = new Vector2(2f, -2f);
+        outline.useGraphicAlpha = true;
     }
 
     private void Init()
@@ -109,8 +144,7 @@ public class RewardManager : MonoBehaviour
         if (goldButton != null)
         {
             goldButton.gameObject.SetActive(_pendingGold > 0);
-            var lbl = goldButton.GetComponentInChildren<Text>();
-            if (lbl != null) lbl.text = $"골드 +{_pendingGold} 획득";
+            goldAmount.text = $"+{_pendingGold}";
         }
 
         //--- 2026-06-30 카드마다 모양(몬스터별 가중치 독립추첨) + 색(효과)을 함께 확정. 색은 카드에 고정되어 덱에 들어감.
@@ -118,8 +152,10 @@ public class RewardManager : MonoBehaviour
         for (int i = 0; i < rewardCards.Length; i++)
         {
             GameObject prefab = RollShape(shapes);
-            int colorID = Random.Range(BlockColors.MinEffect, BlockColors.MaxEffect + 1);
-            if (prefab != null) rewardCards[i].Setup(prefab, colorID);
+            if (prefab == null) continue;
+            int colorID = prefab.name == BlockColors.LineCutterShape && Random.value < 0.35f
+                ? BlockColors.LineCutter : Random.Range(BlockColors.MinEffect, BlockColors.MaxEffect + 1);
+            rewardCards[i].Setup(prefab, colorID);
         }
 
         //--- 2026-06-23 유물은 엘리트/보스 노드에서만, 종류당 1개(중복 제외). 다 모았으면 버튼 X
@@ -141,19 +177,6 @@ public class RewardManager : MonoBehaviour
         rewardSelectPanel.SetActive(false);
         gameObject.SetActive(false);
     }
-
-    //--- 2026-07-15 골드를 버튼(슬롯)으로 전환하면서 떠 있던 텍스트 방식은 사용 안 함 (아래 주석 보존)
-    // void ShowGoldReward(int amount)
-    // {
-    //     if (rewardSelectPanel == null) return;
-    //     var t = rewardSelectPanel.transform.Find("GoldReward")?.GetComponent<Text>();
-    //     if (t == null)
-    //     {
-    //         t = UIBuilder.Text(rewardSelectPanel.transform, "GoldReward", "", 40, new Color(1f, 0.85f, 0.3f), TextAnchor.MiddleCenter);
-    //         UIBuilder.SetAnchors(t.rectTransform, new Vector2(0.2f, 0.76f), new Vector2(0.8f, 0.84f));
-    //     }
-    //     t.text = $"골드 +{amount} 획득!";
-    // }
 
     //--- 2026-07-15 골드 버튼 클릭 → 골드 획득 후 버튼 숨김(블록 카드 획득 흐름과 동일)
     public void ClickGoldButton()

@@ -77,7 +77,7 @@ public class RoomManager {
             case "lobbyChat"  -> lobbyChat(s, node.path("text").asText(""));
             case "requestLobby" -> sendLobby(s);
             case "roomChat"   -> withRoom(s, r -> r.chat(s, node.path("text").asText("")));
-            case "ready"      -> withRoom(s, r -> r.setReady(s, node.path("ready").asBoolean(false)));
+            case "ready"      -> withRoom(s, r -> r.setReady(s, node.path("ready").asBoolean(false), node.path("character").asInt(0)));
             case "startGame"  -> withRoom(s, r -> r.startByHost(s));
             case "mapSelect"  -> withRoom(s, r -> r.onMapSelect(s, node));   // 방장 노드 선택
             case "mapEmote"   -> withRoom(s, r -> r.onMapEmote(s, node));    // 참여자 의견

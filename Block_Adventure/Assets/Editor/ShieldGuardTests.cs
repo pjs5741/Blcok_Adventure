@@ -107,7 +107,7 @@ namespace BlockAdventure.Tests
                 {
                     yield return null;
                     bool guarding = _player.animator.GetCurrentAnimatorStateInfo(0).IsName("Player_Guard");
-                    if (guarding && renderer.sprite.name.StartsWith("player_guard_"))
+                    if (guarding && (renderer.sprite.name.EndsWith("_pose_08") || renderer.sprite.name.EndsWith("_pose_09")))
                     {
                         braced = true;
                         if (stats.shieldStacks == 2)

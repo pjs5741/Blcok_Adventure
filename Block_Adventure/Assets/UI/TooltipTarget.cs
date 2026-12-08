@@ -13,6 +13,6 @@ public class TooltipTarget : MonoBehaviour, IPointerEnterHandler, IPointerExitHa
             TooltipUI.Instance.ShowTip(title, body);
     }
 
-    public void OnPointerExit(PointerEventData eventData) => TooltipUI.HideIfShown();
-    void OnDisable() => TooltipUI.HideIfShown();
+    public void OnPointerExit(PointerEventData eventData) => TooltipUI.HideHover();
+    void OnDisable() => TooltipUI.HideHover();
 }

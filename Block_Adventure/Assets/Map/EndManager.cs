@@ -42,7 +42,7 @@ public class EndManager : MonoBehaviour
 
     void OnRestart()
     {
-        Run.StartNew();
+        Run.StartNew(Run.stats?.character ?? PlayerCharacter.Adventurer);
         Run.lastResult = RunResult.None;
         SceneManager.LoadScene("MapScene");
     }

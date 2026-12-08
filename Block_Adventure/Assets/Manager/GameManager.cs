@@ -49,7 +49,8 @@ public class GameManager : MonoBehaviour
 
     void Start()
     {
-        BattleControlsGuide.Create();
+        var swapHint = BattleControlsGuide.Create();
+        spawner?.BindSwapHint(swapHint);
         if (Run.IsInitialized) Run.stats.ResetBattleBuffs();
 
         var canvas = UIScale.FindSceneCanvas();

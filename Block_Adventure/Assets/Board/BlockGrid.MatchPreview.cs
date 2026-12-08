@@ -7,15 +7,19 @@ public partial class BlockGrid
     readonly List<SpriteRenderer> _colorPreviewEdges = new List<SpriteRenderer>();
     static Sprite _matchPreviewSprite;
     Transform _matchPreviewOwner;
+    SpriteRenderer _lineCutPreview;
 
     public void ShowMatchPreview(Transform piece)
     {
         _matchPreviewOwner = piece;
+        if (_lineCutPreview != null) _lineCutPreview.gameObject.SetActive(false);
         if (IsBlind || IsBusy)
         {
             HideUnusedMatchMarkers(0, 0);
             return;
         }
+
+        if (TryGetLineCut(piece, out var cut)) ShowLineCutPreview(cut);
 
         var projection = ProjectPlacement(piece);
         var colorMatches = GetColorMatchBlocks(projection);
@@ -50,7 +54,29 @@ public partial class BlockGrid
     {
         if (_matchPreviewOwner != piece) return;
         _matchPreviewOwner = null;
+        if (_lineCutPreview != null) _lineCutPreview.gameObject.SetActive(false);
         HideUnusedMatchMarkers(0, 0);
+    }
+
+    void ShowLineCutPreview((bool vertical, int index) cut)
+    {
+        if (cut.vertical && IsReflectionColumn(cut.index)) return;
+        if (_lineCutPreview == null)
+        {
+            _lineCutPreview = CreateMatchPreviewBar(transform, "LineCutPreview");
+            var color = BlockColors.Get(BlockColors.LineCutter);
+            color.a = 0.42f;
+            _lineCutPreview.color = color;
+        }
+
+        int visibleWidth = IsMirrored ? MirrorStart : data.width;
+        _lineCutPreview.transform.position = cut.vertical
+            ? new Vector3(cut.index, (data.height - 1) / 2f, -0.15f)
+            : new Vector3((visibleWidth - 1) / 2f, cut.index, -0.15f);
+        _lineCutPreview.transform.localScale = cut.vertical
+            ? new Vector3(0.78f, data.height, 1f)
+            : new Vector3(visibleWidth, 0.78f, 1f);
+        _lineCutPreview.gameObject.SetActive(true);
     }
 
     Transform[,] ProjectPlacement(Transform piece)

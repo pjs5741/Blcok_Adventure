@@ -79,7 +79,7 @@ public class DeckEditPanel : MonoBehaviour
         UpdateHeader();
     }
 
-    // 카드 1장: 프레임 + 실제 모양(셀) + 효과 이름 + 호버 툴팁. removeIdx>=0이면 클릭 제거.
+    // 카드 본문은 제거에 쓰고, 밑줄 키워드는 설명을 연다.
     void MakeCard(string shape, int colorID, int removeIdx)
     {
         UnityEngine.Events.UnityAction onClick = removeIdx >= 0 ? (() => TryRemove(removeIdx)) : (UnityEngine.Events.UnityAction)null;
@@ -87,18 +87,12 @@ public class DeckEditPanel : MonoBehaviour
         var slot = (RectTransform)btn.transform;
         _cards.Add(slot);
 
-        var tip = btn.gameObject.AddComponent<TooltipTarget>();
-        tip.title = BlockColors.Name(colorID);   // 모양 글자(S/J/L 등) 빼고 효과 이름만
-        tip.body = BlockColors.Desc(colorID);
-
         var shapeHost = UIBuilder.NewUI("Shape", slot, typeof(RectTransform));
         UIBuilder.SetAnchors((RectTransform)shapeHost.transform, new Vector2(0.08f, 0.36f), new Vector2(0.92f, 0.95f));
         ShapeMiniView.Build((RectTransform)shapeHost.transform, shape, colorID);
 
-        var lbl = UIBuilder.Text(slot, "Eff", BlockColors.Name(colorID), 30, new Color(0.92f, 0.92f, 0.96f), TextAnchor.MiddleCenter);
-        lbl.raycastTarget = false;
-        lbl.horizontalOverflow = HorizontalWrapMode.Wrap;   // 긴 이름 박스 밖 넘침 방지
-        UIBuilder.SetAnchors(lbl.rectTransform, new Vector2(0.04f, 0.04f), new Vector2(0.96f, 0.33f));
+        var keywords = new BlockCardKeywords(slot, slot, new Vector2(0.04f, 0.04f), new Vector2(0.96f, 0.33f), 28);
+        keywords.SetColor(colorID);
     }
 
     void UpdateHeader()

@@ -1,0 +1,4 @@
+IP Geolocation by DB-IP (https://db-ip.com)
+DB-IP City Lite, December 2026 edition
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/

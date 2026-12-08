@@ -8,7 +8,12 @@ public static class BlockColors
     public const int Gold = 98;
     public const int Gray = 99;
     public const int TimeBomb = 97;   //--- 2026-07-09 시한폭탄 (몬스터 패턴)
-    public const int MinEffect = 1, MaxEffect = 5;   // 카드/스폰에 쓰이는 효과 색 범위
+    public const int Charge = 6;
+    public const int LineCutter = 7;
+    public const string LineCutterShape = "Block_I";
+    public const int MinEffect = 1, MaxEffect = Charge;   // 카드/스폰에 쓰이는 효과 색 범위
+
+    public static bool IsConsumable(int id) => id is 5 or LineCutter;
 
     public static Color Get(int id)
     {
@@ -19,6 +24,8 @@ public static class BlockColors
             case 3: return new Color(0.5f, 0.2f, 0.7f);      // 독약 — 보라
             case 4: return new Color(0.2f, 0.5f, 0.85f);     // 방패 — 파랑
             case 5: return new Color(0.3f, 0.2f, 0.1f);      // 폭탄 — 어두운 갈색
+            case Charge: return new Color(0.12f, 0.78f, 0.65f);
+            case LineCutter: return new Color(0.98f, 0.38f, 0.68f);
             case Gold: return new Color(1f, 0.84f, 0f);      // 금 블럭 — 노랑
             case Gray: return Color.gray;                     // garbage
             case TimeBomb: return new Color(0.55f, 0.1f, 0.12f);   //--- 2026-07-09 시한폭탄 — 어두운 빨강 (파트너 미니뷰 등)
@@ -28,27 +35,29 @@ public static class BlockColors
 
     public static string Name(int id) => id switch
     {
-        1 => "칼", 2 => "화염", 3 => "독약", 4 => "방패", 5 => "폭탄",
-        Gold => "보물", Gray => "방해", TimeBomb => "시한폭탄", _ => "?"
+        1 => "공격", 2 => "화염", 3 => "독", 4 => "방패", 5 => "폭탄",
+        Charge => "충전", LineCutter => "절단", Gold => "보물", Gray => "방해", TimeBomb => "시한폭탄", _ => "?"
     };
 
     public static string Desc(int id) => id switch
     {
-        1 => "매칭 시 블록당 기본 데미지를 준다.",
+        1 => "줄 제거 또는 색 매칭으로 지워지면 몬스터에게 기본 공격 피해를 준다.",
         //--- 2026-07-01 수치는 Tuning 상수에서 파생(문구-코드 불일치 방지)
         2 => $"화상을 쌓는다. 블록 1개당 {Tuning.DotStacksPerBlock}스택, 매 턴 스택만큼 데미지 (매 턴 -1).",
         3 => $"독을 쌓는다. 블록 1개당 {Tuning.DotStacksPerBlock}스택, 매 턴 스택만큼 데미지 (매 턴 -1).",
-        4 => $"방패를 모은다. {Tuning.ShieldPerDelay}개마다 몬스터 공격을 1턴 지연.",
-        5 => "깨질 때 주변 1칸을 함께 파괴한다. 단, 폭발로 부서진 블록은 효과가 발동하지 않는다.",
+        4 => $"몬스터가 공격할 때 방패 {Tuning.ShieldPerDelay}스택을 소모할 때마다 공격을 1턴 미룬다.",
+        5 => "놓으면 주변 1칸을 파괴한다. 폭발로 지운 일반 블록은 공격이나 상태 효과를 발동하지 않는다.",
+        Charge => $"제거 시 충전을 쌓는다(최대 {PlayerStats.MaxCharge}). 가로줄을 채워 지우면 기존 충전을 모두 써서 개당 피해 {PlayerStats.DamagePerCharge}를 준다.",
+        LineCutter => "눕혀서 놓으면 세로 한 줄, 세워서 놓으면 가로 한 줄을 지운다. 절단 효과 자체는 가로줄 완성으로 세지 않는다.",
         Gold => "줄 클리어/폭탄으로 깨면 골드를 준다.",
-        Gray => "컬러 블록이 섞인 가로줄을 채우거나 폭탄으로 제거한다.",
+        Gray => "색 매칭에 참여하지 않는다. 줄 제거, 폭탄, 절단으로 지울 수 있고, 지워져도 공격 피해를 주지 않는다.",
         TimeBomb => "컬러 블록이 섞인 가로줄을 지우거나 일반 폭탄으로 해체한다. 시간이 지나면 터져 주변 색 블록을 회색으로 바꾼다.",
         _ => ""
     };
 
     public static string IconName(int id) => id switch
     {
-        1 => "Sword", 2 => "Fire", 3 => "Potion", 4 => "Shield", 5 => "Bomb", _ => null
+        1 or LineCutter => "Sword", 2 => "Fire", 3 => "Potion", 4 => "Shield", 5 => "Bomb", Charge => "Charge", _ => null
     };
 
     public static Sprite Icon(int id)

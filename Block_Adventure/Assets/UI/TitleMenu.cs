@@ -10,7 +10,18 @@ public class TitleMenu : MonoBehaviour
     {
         EnsureEventSystem();
         Build();
+#if UNITY_WEBGL && !UNITY_EDITOR
+        StartCoroutine(ReportTitleViewed());
+#endif
     }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+    System.Collections.IEnumerator ReportTitleViewed()
+    {
+        yield return new WaitForEndOfFrame();
+        VisitAnalytics.TitleViewed();
+    }
+#endif
 
     void EnsureEventSystem()
     {
@@ -73,26 +84,77 @@ public class TitleMenu : MonoBehaviour
     }
 
     private Transform _canvas;
+    private GameObject _characterSelect;
 
     void OnContinue()
     {
         if (SaveSystem.Load()) SceneManager.LoadScene("MapScene");
     }
 
-    void OnNewGame()
+    void OnNewGame() => ChooseCharacter(StartSolo);
+
+    void StartSolo(PlayerCharacter character)
     {
         CoopClient.Instance?.Disconnect();
         CoopSession.Reset();   // 싱글 새 게임은 협동 모드 해제
         SaveSystem.Delete();
-        Run.StartNew();
+        Run.StartNew(character);
         Run.lastResult = RunResult.None;
         SaveSystem.Save();
         SceneManager.LoadScene("MapScene");
     }
 
-    void OnCoop()
+    void OnCoop() => ChooseCharacter(character =>
     {
         CoopSession.Reset();
-        new GameObject("CoopLobby").AddComponent<CoopLobby>().Begin(_canvas);
+        new GameObject("CoopLobby").AddComponent<CoopLobby>().Begin(_canvas, character);
+    });
+
+    void ChooseCharacter(System.Action<PlayerCharacter> start)
+    {
+        if (_characterSelect != null) return;
+        _characterSelect = UIBuilder.NewUI("CharacterSelect", _canvas, typeof(RectTransform), typeof(Image));
+        UIBuilder.Stretch((RectTransform)_characterSelect.transform);
+        _characterSelect.GetComponent<Image>().color = new Color(0.035f, 0.06f, 0.08f, 0.96f);
+
+        var panel = _characterSelect.transform;
+        UIBuilder.ChildText(panel, "Heading", new Vector2(0.15f, 0.76f), new Vector2(0.85f, 0.90f),
+            "캐릭터 선택", 55, new Color(1f, 0.85f, 0.42f));
+
+        var characters = CharacterBuilds.Playable;
+        for (int i = 0; i < characters.Length; i++)
+        {
+            var character = characters[i];
+            float left = 0.08f + i * 0.28f;
+            var tint = CharacterBuilds.Tint(character);
+            var card = UIBuilder.Image(panel, "Character_" + character, new Color(0.12f, 0.19f, 0.23f));
+            UIBuilder.SetAnchors(card.rectTransform, new Vector2(left, 0.25f), new Vector2(left + 0.26f, 0.73f));
+            UIBuilder.ChildText(card.transform, "Name", new Vector2(0.05f, 0.79f), new Vector2(0.95f, 0.96f),
+                CharacterBuilds.Name(character), 38, tint);
+            var portrait = UIBuilder.Image(card.transform, "Portrait", Color.white);
+            portrait.sprite = CharacterArt.Portrait(character);
+            portrait.preserveAspect = true;
+            portrait.raycastTarget = false;
+            portrait.enabled = portrait.sprite != null;
+            UIBuilder.SetAnchors(portrait.rectTransform, new Vector2(0.19f, 0.46f), new Vector2(0.81f, 0.83f));
+            UIBuilder.ChildText(card.transform, "Description", new Vector2(0.08f, 0.24f), new Vector2(0.92f, 0.49f),
+                CharacterBuilds.Description(character), 25, Color.white);
+            var select = UIBuilder.Button(card.transform, "Select", "선택", 32, () =>
+            {
+                CloseCharacterSelect();
+                start(character);
+            }, Color.Lerp(new Color(0.20f, 0.32f, 0.36f), tint, 0.16f));
+            UIBuilder.SetAnchors((RectTransform)select.transform, new Vector2(0.12f, 0.08f), new Vector2(0.88f, 0.25f));
+        }
+
+        var back = UIBuilder.Button(panel, "Back", "뒤로", 32, CloseCharacterSelect, new Color(0.22f, 0.25f, 0.28f));
+        UIBuilder.SetAnchors((RectTransform)back.transform, new Vector2(0.42f, 0.10f), new Vector2(0.58f, 0.19f));
+    }
+
+    void CloseCharacterSelect()
+    {
+        _characterSelect.SetActive(false);
+        Destroy(_characterSelect);
+        _characterSelect = null;
     }
 }

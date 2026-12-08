@@ -8,6 +8,7 @@ public static class CoopSession
     public const double HeartbeatIntervalSeconds = 15;
     public static bool Active;          // 협동 모드 여부
     public static int PlayerId = -1;    // 0 / 1
+    public static PlayerCharacter PartnerCharacter;
     public static int Seed;             // 공유 맵 시드(방장 시작 시 서버가 전달)
     public static int MonsterHp;
     public static int MonsterMaxHp;
@@ -33,6 +34,7 @@ public static class CoopSession
     {
         Active = false;
         PlayerId = -1;
+        PartnerCharacter = PlayerCharacter.Adventurer;
         Seed = 0;
         MonsterHp = MonsterMaxHp = 0;
         MonsterSeed = 0;

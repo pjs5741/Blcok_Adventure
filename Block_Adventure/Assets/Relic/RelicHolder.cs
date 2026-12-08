@@ -85,9 +85,9 @@ public class RelicHolder : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.H))
             GameManager.Instance?.blockGrid?.ApplyGravityShift(false);
 
-        //--- 2026-06-29 [TEST] V = 몬스터의 다음 인텐트를 '판 회전'으로 지정 → 정상 몬스터 공격 턴에 발동(즉시 X, 타이밍 버그 방지)
+        // F8 = 몬스터의 다음 인텐트를 판 회전으로 지정(디버그 전용)
         // 기존: ApplyPivot(3) 즉시 호출 → 플레이어 턴 중(블록 떠있을 때)에도 발동돼 미추적 셀 등 문제
-        if (Input.GetKeyDown(KeyCode.V))
+        if (Input.GetKeyDown(KeyCode.F8))
         {
             var monster = GameManager.Instance?.battleManager?.currentMonster;
             if (monster != null) monster.ForceNextIntent(MonsterIntent.Pivot);

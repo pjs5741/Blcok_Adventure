@@ -4,6 +4,8 @@ using System.Collections.Generic;
 
 public partial class BlockGrid
 {
+    (Transform piece, (bool vertical, int index) target)? _placedLineCut;
+
     //--- 2026-06-29 금 블럭(보물): 깨질 때 골드 지급. 회색(99)과 달리 줄 클리어 가능(non-gray 취급), 색매칭 X, 데미지 X.
     public const int GoldBlockID = 98;
     public const int GoldBlockValue = 6;   // 금 블럭 1개당 골드
@@ -53,10 +55,48 @@ public partial class BlockGrid
 
         // 락 직후 폭탄 자동 폭발 (반경1 AoE) — 줄/색매칭 검사 전에 먼저 처리
         yield return StartCoroutine(ExplodeBombs());
-        yield return ResolveMatches(playerPlacement: true);
+        var cut = _placedLineCut;
+        _placedLineCut = null;
+        yield return ResolveMatches(playerPlacement: true, cut: cut);
     }
 
-    IEnumerator ResolveMatches(bool playerPlacement = false)
+    bool TryGetLineCut(Transform piece, out (bool vertical, int index) target)
+    {
+        target = default;
+        if (piece.childCount != 4 || GetColorID(piece.GetChild(0)) != BlockColors.LineCutter) return false;
+
+        var pivot = Vector2Int.RoundToInt(piece.position);
+        if (!IsValidIndex(pivot.x, pivot.y)) return false;
+        bool vertical = false;
+        foreach (Transform child in piece)
+        {
+            var cell = Vector2Int.RoundToInt(child.position);
+            if (!IsValidIndex(cell.x, cell.y)) return false;
+            vertical |= cell.x != pivot.x;
+        }
+        target = (vertical, vertical ? pivot.x : pivot.y);
+        return true;
+    }
+
+    void AddLineCutBlocks(HashSet<Transform> targets, Transform piece, (bool vertical, int index) cut)
+    {
+        int length = cut.vertical ? data.height : data.width;
+        for (int i = 0; i < length; i++)
+        {
+            Transform block = cut.vertical ? data.gridArray[cut.index, i] : data.gridArray[i, cut.index];
+            if (block != null) targets.Add(block);
+        }
+
+        if (piece == null) return;
+        foreach (Transform child in piece)
+        {
+            var cell = Vector2Int.RoundToInt(child.position);
+            if (IsValidIndex(cell.x, cell.y) && data.gridArray[cell.x, cell.y] == child)
+                targets.Add(child);
+        }
+    }
+
+    IEnumerator ResolveMatches(bool playerPlacement = false, (Transform piece, (bool vertical, int index) target)? cut = null)
     {
         bool hasEvent;
         comboCount = 0;
@@ -68,6 +108,12 @@ public partial class BlockGrid
             HashSet<Transform> lineBlocks = GetLineClearBlocks(allowTimeBomb: playerPlacement);
             HashSet<Transform> matchBlocks = GetColorMatchBlocks(data.gridArray);
 
+            bool isCut = cut.HasValue;
+            if (cut is { } placed)
+            {
+                AddLineCutBlocks(lineBlocks, placed.piece, placed.target);
+                cut = null;
+            }
             HashSet<Transform> allToDestroy = new HashSet<Transform>(lineBlocks);
             allToDestroy.UnionWith(matchBlocks);
 
@@ -78,7 +124,7 @@ public partial class BlockGrid
                 hasEvent = true;
                 comboCount++;
 
-                AttackContext ctx = new AttackContext { comboCount = comboCount };
+                AttackContext ctx = new AttackContext { comboCount = comboCount, playerPlacement = playerPlacement };
 
                 for (int y = 0; y < data.height; ++y)
                     if (IsLineClearable(data.gridArray, y, allowTimeBomb: playerPlacement)) ctx.lineClearCount++;
@@ -89,10 +135,10 @@ public partial class BlockGrid
                     if (playerPlacement && IsPivoted) monster?.RegisterPivotTrialLines(ctx.lineClearCount);
                 }
 
-                ctx.lineMultiplier = GetLineMultiplier(ctx.lineClearCount);
+                ctx.lineMultiplier = GetLineMultiplier(isCut ? Mathf.Max(1, ctx.lineClearCount) : ctx.lineClearCount);
                 ctx.isDoubleHit = (lineBlocks.Count > 0 && matchBlocks.Count > 0);
                 if (ctx.isDoubleHit) AudioManager.Play(GameSound.DoubleMatch);
-                else if (ctx.lineClearCount > 0) AudioManager.Play(GameSound.LineMatch);
+                else if (ctx.lineClearCount > 0 || isCut) AudioManager.Play(GameSound.LineMatch);
                 else AudioManager.Play(GameSound.ColorMatch);
                 if (comboCount > 1) AudioManager.Play(GameSound.Combo, Mathf.Min(1f, 0.45f + comboCount * 0.1f), 1f + (comboCount - 1) * 0.06f);
 
@@ -102,6 +148,7 @@ public partial class BlockGrid
                 int shieldFromColor = 0, shieldFromLine = 0;
                 int poisonFromColor = 0, poisonFromLine = 0;
                 int burnFromColor = 0, burnFromLine = 0;
+                int chargeFromColor = 0, chargeFromLine = 0;
                 float colorBlockDamage = 0f;
                 float lineBlockDamage = 0f;
 
@@ -112,7 +159,7 @@ public partial class BlockGrid
                 {
                     int icon = GetColorID(block);
                     AddCount(ctx.iconMatchCounts, icon);
-                    colorBlockDamage += TallyIcon(icon, perBlock, ref burnFromColor, ref poisonFromColor, ref shieldFromColor);
+                    colorBlockDamage += TallyIcon(icon, perBlock, ref burnFromColor, ref poisonFromColor, ref shieldFromColor, ref chargeFromColor);
                 }
 
                 // 줄 클리어 전용 블록 (색깔 매칭 미포함) — 감소 효과
@@ -124,7 +171,7 @@ public partial class BlockGrid
                     if (_pivotTrialBlocks.Contains(block)) continue;
                     int icon = GetColorID(block);
                     AddCount(ctx.iconMatchCounts, icon);
-                    lineBlockDamage += TallyIcon(icon, perBlock, ref burnFromLine, ref poisonFromLine, ref shieldFromLine);
+                    lineBlockDamage += TallyIcon(icon, perBlock, ref burnFromLine, ref poisonFromLine, ref shieldFromLine, ref chargeFromLine);
                 }
 
                 // 줄 데미지에 라인 배율 적용
@@ -135,6 +182,7 @@ public partial class BlockGrid
                 int totalBurn = burnFromColor + Mathf.FloorToInt(burnFromLine * ctx.lineMultiplier);
                 int totalShield = shieldFromColor + Mathf.FloorToInt(shieldFromLine * ctx.lineMultiplier);
 
+                ctx.chargeEarned = chargeFromColor + Mathf.FloorToInt(chargeFromLine * ctx.lineMultiplier);
                 ctx.shieldCleared = totalShield;
                 ctx.poisonStacks = totalPoison;
                 ctx.burnStacks = totalBurn;
@@ -186,8 +234,8 @@ public partial class BlockGrid
                 if (CoopSession.Active)
                 {
                     var mon = battle != null ? battle.currentMonster : null;
-                    if (mon != null) IconEffects.Apply(ctx, mon);   // 독/화상/방패는 즉시(다음 DoT용)
-                    CoopLastAttackDmg += playerStats.EffectiveDamage * ctx.damageMultiplier;   // 몹 HP는 안 깎음(resolve에서)
+                    float chargeDamage = mon != null ? IconEffects.Apply(ctx, mon) : 0f;
+                    CoopLastAttackDmg += playerStats.EffectiveDamage * ctx.damageMultiplier + chargeDamage;   // 몹 HP는 안 깎음(resolve에서)
                 }
                 else if (battle != null) yield return StartCoroutine(battle.AttackRoutine(ctx));
 
@@ -213,6 +261,7 @@ public partial class BlockGrid
 
             Debug.Log($"💣 폭탄 {bombCount}개 자동 폭발 → {blastCells.Count}칸 파괴");
             AudioManager.Play(GameSound.Bomb);
+            playerStats.AddCharge(bombCount * playerStats.chargePerBomb);
 
             foreach (Vector2Int cell in blastCells)
             {
@@ -260,7 +309,7 @@ public partial class BlockGrid
 
     //--- 2026-07-09 아이콘별 효과 집계 단일 소스 (색매칭/줄클리어 공용, 스위치문 중복 제거)
     // 반환 = 데미지 기여분. 디버프(화상/독/방패)는 ref 카운트로 누적. 폭탄=AoE 별도, 금=골드 별도(데미지 X).
-    static float TallyIcon(int icon, float perBlock, ref int burn, ref int poison, ref int shield)
+    static float TallyIcon(int icon, float perBlock, ref int burn, ref int poison, ref int shield, ref int charge)
     {
         switch (icon)
         {
@@ -268,7 +317,10 @@ public partial class BlockGrid
             case 2: burn++; return 0f;      // 화염 (화상 스택)
             case 3: poison++; return 0f;    // 독약
             case 4: shield++; return 0f;    // 방패
+            case BlockColors.Charge: charge++; return 0f;
+            case BlockColors.LineCutter: return 0f;
             case 5: return 0f;              // 폭탄: AoE는 별도 처리
+            case BlockColors.Gray: return 0f;
             case GoldBlockID: return 0f;    // 금 블럭: 데미지 X (골드는 파괴 시 지급)
             case TimeBombID: return 0f;     //--- 2026-07-09 시한폭탄: 제거해도 데미지 X (해체가 목적)
             default: return perBlock;
@@ -308,7 +360,8 @@ public partial class BlockGrid
                 if (cells[x, y] == null || visited[x, y]) continue;
 
                 int startColor = GetColorID(cells[x, y]);
-                if (startColor == 0 || startColor == 99 || startColor == GoldBlockID || startColor == TimeBombID) continue;   // 금·시한폭탄은 색매칭 X
+                if (startColor == 0 || startColor == 99 || startColor == GoldBlockID
+                    || startColor == TimeBombID || startColor == BlockColors.LineCutter) continue;
                 if (IsFrozenBlock(cells[x, y])) continue;   //--- 2026-07-09 빙결 블록은 매칭 시작점 불가
 
                 List<Transform> currentGroup = new List<Transform>();

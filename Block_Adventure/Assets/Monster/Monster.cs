@@ -307,7 +307,7 @@ public partial class Monster : MonoBehaviour
         RefreshTelegraph();
     }
 
-    //--- 2026-06-29 [TEST] 다음 인텐트 강제 지정 — V키 등으로 정상 몬스터 턴 흐름에 태워 발동(즉시 발동 X)
+    // 디버그에서 지정한 인텐트는 다음 몬스터 턴에 발동한다.
     public void ForceNextIntent(MonsterIntent intent)
     {
         CurrentIntent = intent;
@@ -564,6 +564,7 @@ public partial class Monster : MonoBehaviour
 
     //--- 2026-07-01 협동: 공유 몬스터 HP를 서버 권위값으로 동기화
     public float CurrentHp => currentHp;
+    internal int PoisonStacks => _status.PoisonStacks;
     public float MaxHp => maxHp;   //--- 2026-07-09 강공격(넉백급 데미지) 판정용
     public void SetHp(float hp)
     {

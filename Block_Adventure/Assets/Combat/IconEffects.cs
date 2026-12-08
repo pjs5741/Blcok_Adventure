@@ -1,26 +1,33 @@
-// 아이콘 ID → 효과 매핑
-// 1: 칼 (기본 데미지)
-// 2: 분노 (+20% 데미지 — BlockGrid.Matching에서 per-block 계산 시 처리)
-// 3: 독약 (독 N스택, 즉시 데미지 X)
-// 4: 방패 (데미지 X, 이번 턴의 매칭이 끝나면 Tuning.ShieldPerDelay마다 공격 1턴 지연)
-// 5: 폭탄 (락 시 폭발 — BlockMovement에서 별도 처리)
-// 99: 회색 garbage (매칭 X, 줄/폭탄으로만 제거)
-
 public static class IconEffects
 {
-    public static void Apply(AttackContext ctx, Monster target)
+    public static float Apply(AttackContext ctx, Monster target)
     {
-        if (target == null) return;
+        if (target == null || target.IsDead || !Run.IsInitialized) return 0f;
 
-        // 독약 스택 적용 (블록 1개당 N스택 → 틱 데미지=스택 그대로라 직관적)
+        var stats = Run.stats;
+        int spent = ctx.playerPlacement && ctx.lineClearCount > 0 ? stats.chargeStacks : 0;
+        stats.chargeStacks -= spent;
+        stats.AddCharge(ctx.chargeEarned);
+
         if (ctx.poisonStacks > 0)
-            target.ApplyPoison(ctx.poisonStacks * Tuning.DotStacksPerBlock);
+        {
+            int stacks = ctx.poisonStacks * Tuning.DotStacksPerBlock;
+            if (ctx.burnStacks > 0 && stats.character == PlayerCharacter.Alchemist)
+                stacks += CharacterBuilds.MixedPoisonBonus;
+            target.ApplyPoison(stacks);
+        }
 
-        // 화상 스택 적용
         if (ctx.burnStacks > 0)
-            target.ApplyBurn(ctx.burnStacks * Tuning.DotStacksPerBlock);
+        {
+            int stacks = ctx.burnStacks * Tuning.DotStacksPerBlock;
+            if (target.PoisonStacks > 0) stacks += stats.burnAgainstPoison;
+            target.ApplyBurn(stacks);
+        }
 
-        if (ctx.shieldCleared > 0)
-            Run.stats.shieldStacks += ctx.shieldCleared;
+        stats.shieldStacks += ctx.shieldCleared;
+        if (ctx.poisonStacks > 0 && ctx.shieldCleared > 0)
+            stats.shieldStacks += stats.shieldFromPoisonClear;
+
+        return spent * (PlayerStats.DamagePerCharge + stats.bonusDamagePerCharge);
     }
 }

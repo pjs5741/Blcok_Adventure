@@ -78,6 +78,7 @@ public sealed class MonsterAttack
                 if (Run.IsInitialized)
                 {
                     Run.stats.shieldStacks = 0;
+                    Run.stats.chargeStacks = 0;
                     Run.stats.buffAttack = 0f;
                 }
                 Debug.Log($"✖ {_monster.gameObject.name} 디스펠 → 플레이어 버프 제거");
