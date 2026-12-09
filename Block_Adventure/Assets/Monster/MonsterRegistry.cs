@@ -36,6 +36,12 @@ public static class MonsterRegistry
             //--- 2026-07-14 전용 픽셀아트
             animPath = "MonsterAnim/Zombie/ZombieController", artScale = 0.65f
         },
+        new MonsterProfile {
+            codexId = "residue_wraith", name = "잔해 망령", maxHp = 430, goldReward = 28,
+            tint = new Color(0.53f, 0.78f, 0.79f), tintArt = true, leavesResidue = true,
+            intentPool = new[] { MonsterIntent.RowAttack, MonsterIntent.RowAttack, MonsterIntent.ConvertBlocks },
+            rewardShapes = NormalShapes, animPath = "MonsterAnim/Zombie/ZombieController", artScale = 0.65f
+        },
     };
 
     static MonsterProfile[] Elite() => new[]

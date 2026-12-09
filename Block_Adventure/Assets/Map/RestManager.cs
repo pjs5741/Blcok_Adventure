@@ -14,6 +14,9 @@ public class RestManager : MonoBehaviour
     private RectTransform rowButtonContainer;
     private RectTransform gridDisplay;
     private Transform _canvas;
+    private Button _moveButton;
+    private bool _moveMode, _movedBlock;
+    private Vector2Int? _moveFrom;
     private int _cardRemoveLeft = 1;   //--- 2026-06-30 휴식 1회 무료 카드 제거
 
     void Start()
@@ -36,11 +39,13 @@ public class RestManager : MonoBehaviour
         if (canvasGO == null) { Debug.LogError("RestScene Canvas 없음"); return; }
         Transform canvas = canvasGO.transform;
 
-        counterText = FindOrCreateText(canvas, "CounterText", new Vector2(0.3f, 0.92f), new Vector2(0.7f, 1f), 50, TextAnchor.MiddleCenter);
+        counterText = FindOrCreateText(canvas, "CounterText", new Vector2(0.27f, 0.92f), new Vector2(0.63f, 0.99f), 34, TextAnchor.MiddleCenter);
         gridDisplay = FindOrCreateRect(canvas, "GridDisplay", new Vector2(0.05f, 0.05f), new Vector2(0.55f, 0.9f));
         rowButtonContainer = FindOrCreateRect(canvas, "RowButtons", new Vector2(0.6f, 0.05f), new Vector2(0.95f, 0.9f));
 
         CreateDoneButton(canvas);
+        _moveButton = UIBuilder.Button(canvas, "MoveBlock", "블록 이동", 28, ToggleMove, new Color(0.31f, 0.40f, 0.56f));
+        UIBuilder.SetAnchors((RectTransform)_moveButton.transform, new Vector2(0.64f, 0.92f), new Vector2(0.77f, 0.99f));
 
         //--- 2026-06-30 카드 제거 버튼 (1회 무료)
         _canvas = canvas;
@@ -74,8 +79,8 @@ public class RestManager : MonoBehaviour
         go.transform.SetParent(parent, false);
 
         RectTransform rt = go.GetComponent<RectTransform>();
-        rt.anchorMin = new Vector2(0.4f, 0.92f);
-        rt.anchorMax = new Vector2(0.6f, 0.99f);
+        rt.anchorMin = new Vector2(0.78f, 0.92f);
+        rt.anchorMax = new Vector2(0.92f, 0.99f);
         rt.anchoredPosition = Vector2.zero;
         rt.sizeDelta = Vector2.zero;
 
@@ -96,7 +101,7 @@ public class RestManager : MonoBehaviour
         Text lt = lbl.GetComponent<Text>();
         lt.text = "휴식 종료";
         lt.alignment = TextAnchor.MiddleCenter;
-        lt.fontSize = 40;
+        lt.fontSize = 28;
         lt.color = Color.white;
         lt.font = UIFont.Regular;
     }
@@ -125,9 +130,10 @@ public class RestManager : MonoBehaviour
             for (int x = 0; x < gridWidth; x++)
             {
                 int colorID = Run.gridSnapshot[x, y];
-                if (colorID == 0) continue;
-
-                GameObject cell = new GameObject($"Cell_{x}_{y}", typeof(RectTransform), typeof(Image));
+                if (colorID == 0 && !_moveMode) continue;
+                var point = new Vector2Int(x, y);
+                bool target = _moveFrom is { } from && colorID == 0 && IsAdjacent(from, point);
+                GameObject cell = new GameObject($"Cell_{x}_{y}", typeof(RectTransform), typeof(Image), typeof(Button));
                 cell.transform.SetParent(gridDisplay, false);
                 cell.layer = LayerMask.NameToLayer("UI");
 
@@ -136,7 +142,18 @@ public class RestManager : MonoBehaviour
                     new Vector2((x + 0.96f) * cellW, (y + 0.96f) * cellH));
 
                 Image img = cell.GetComponent<Image>();
-                img.color = ColorByID(colorID);
+                img.color = target ? new Color(0.24f, 0.5f, 0.38f) : colorID == 0
+                    ? new Color(0.10f, 0.11f, 0.15f, 0.8f) : ColorByID(colorID);
+                if (_moveFrom == point)
+                {
+                    var outline = cell.AddComponent<Outline>();
+                    outline.effectColor = new Color(1f, 0.80f, 0.36f);
+                    outline.effectDistance = new Vector2(3f, 3f);
+                }
+                var button = cell.GetComponent<Button>();
+                button.transition = Selectable.Transition.None;
+                button.interactable = _moveMode && (target || IsMovable(colorID));
+                button.onClick.AddListener(() => SelectMoveCell(point));
             }
     }
 
@@ -163,7 +180,7 @@ public class RestManager : MonoBehaviour
 
             Button btn = btnGO.GetComponent<Button>();
             DungeonButtonSkin.Apply(btn);
-            btn.interactable = !empty && clearsRemaining > 0;
+            btn.interactable = !_moveMode && !empty && clearsRemaining > 0;
             btn.onClick.AddListener(() => ClearRow(row));
 
             GameObject lbl = new GameObject("Label", typeof(RectTransform), typeof(Text));
@@ -180,9 +197,40 @@ public class RestManager : MonoBehaviour
         }
     }
 
+    static bool IsAdjacent(Vector2Int a, Vector2Int b) => Mathf.Abs(a.x - b.x) + Mathf.Abs(a.y - b.y) == 1;
+
+    static bool IsMovable(int color) => color is >= BlockColors.MinEffect and <= BlockColors.LineCutter;
+
+    void ToggleMove()
+    {
+        if (_movedBlock || clearsRemaining <= 0) return;
+        _moveMode = !_moveMode;
+        _moveFrom = null;
+        BuildUI();
+    }
+
+    void SelectMoveCell(Vector2Int point)
+    {
+        if (!_moveMode || _movedBlock || clearsRemaining <= 0) return;
+        var board = Run.gridSnapshot;
+        int color = board[point.x, point.y];
+        if (IsMovable(color)) _moveFrom = point;
+        else if (color == 0 && _moveFrom is { } from && IsAdjacent(from, point) && IsMovable(board[from.x, from.y]))
+        {
+            board[point.x, point.y] = board[from.x, from.y];
+            board[from.x, from.y] = 0;
+            clearsRemaining--;
+            _movedBlock = true;
+            _moveMode = false;
+            _moveFrom = null;
+            AudioManager.Play(GameSound.UiConfirm);
+        }
+        BuildUI();
+    }
+
     void ClearRow(int y)
     {
-        if (clearsRemaining <= 0) return;
+        if (_moveMode || clearsRemaining <= 0) return;
         AudioManager.Play(GameSound.Heal);
         var snapshot = Run.gridSnapshot;
         for (int row = y; row < gridHeight - 1; row++)
@@ -197,7 +245,13 @@ public class RestManager : MonoBehaviour
     void UpdateCounter()
     {
         if (counterText != null)
-            counterText.text = $"휴식 — 정리할 줄 선택 (남은: {clearsRemaining}/{maxClears})";
+            counterText.text = _moveMode ? (_moveFrom.HasValue ? "옆 빈칸을 선택" : "옮길 블록을 선택")
+                : $"정리 기회 {clearsRemaining}/{maxClears}";
+        if (_moveButton != null)
+        {
+            _moveButton.interactable = !_movedBlock && clearsRemaining > 0;
+            _moveButton.GetComponentInChildren<Text>().text = _movedBlock ? "이동 완료" : _moveMode ? "이동 취소" : "블록 이동";
+        }
     }
 
     void ReturnToMap()

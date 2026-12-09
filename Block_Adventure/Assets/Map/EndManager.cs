@@ -33,8 +33,17 @@ public class EndManager : MonoBehaviour
                 50, Color.white);
         }
 
+        var highlight = Run.stats?.bestPlacement;
+        if (highlight != null && highlight.HasPlacement)
+        {
+            string relics = string.IsNullOrEmpty(highlight.RelicNames) ? "" : $"\n{highlight.RelicNames}";
+            CreateText(canvas, "BestPlacement", new Vector2(0.13f, 0.15f), new Vector2(0.87f, 0.38f),
+                $"이번 판의 한 수\n{highlight.chain}연쇄   ·   {highlight.lines}줄 제거   ·   {highlight.damage} 피해{relics}",
+                42, new Color(1f, 0.82f, 0.47f));
+        }
+
         CreateButton(canvas, "RestartButton",
-            new Vector2(0.35f, 0.1f), new Vector2(0.65f, 0.25f),
+            new Vector2(0.35f, 0.035f), new Vector2(0.65f, 0.14f),
             "새 라운드 시작",
             new Color(0.3f, 0.55f, 0.35f),
             OnRestart);

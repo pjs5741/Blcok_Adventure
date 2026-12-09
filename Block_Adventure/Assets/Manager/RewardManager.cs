@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 
 public class RewardManager : MonoBehaviour
 {
@@ -22,10 +23,17 @@ public class RewardManager : MonoBehaviour
 
     private bool _isProceeded;
     private RelicHolder relicHolder;
+    private List<Relic> _relicChoices = new();
+    private GameObject _relicOptions;
     private Relic _pendingRelic;   // 이번 보상에서 줄 유물 (엘리트/보스에서만, 중복 제외하고 미리 뽑음)
     //--- 2026-07-15 골드도 블록/유물처럼 "버튼(슬롯)"으로 표시 (기존 떠 있는 텍스트 → 버튼). 클릭 시 획득.
     private Button goldButton;
     private Text goldAmount;
+    private Button _consumableButton;
+    private Button _openCardReward;
+    private Text _cardTitle;
+    private readonly List<(GameObject prefab, int color)> _blockOffers = new();
+    private readonly List<(GameObject prefab, int color)> _consumableOffers = new();
     private int _pendingGold;
 
     void Awake()
@@ -49,6 +57,7 @@ public class RewardManager : MonoBehaviour
         // 매우 흐리거나 거의 안 보일 수 있다. 보상 패널의 기존 Text까지 프로젝트 한글 폰트로 강제한다.
         NormalizeRewardTypography();
         CreateGoldButton();
+        CreateCardRewardControls();
 
         cardSelectPanel.SetActive(false);
         rewardSelectPanel.SetActive(false);
@@ -85,6 +94,21 @@ public class RewardManager : MonoBehaviour
         goldAmount.raycastTarget = false;
         ApplyTypography(goldAmount);
         goldButton.gameObject.SetActive(false);
+    }
+
+    void CreateCardRewardControls()
+    {
+        _consumableButton = UIBuilder.Button(rewardSelectPanel.transform, "ConsumableReward", "일회성",
+            RewardLabelSize, () => OpenCardReward(_consumableButton, _consumableOffers, "일회성"), new Color(0.45f, 0.26f, 0.42f));
+        ApplyTypography(_consumableButton.GetComponentInChildren<Text>());
+
+        _cardTitle = UIBuilder.ChildText(cardSelectPanel.transform, "CardTitle", new Vector2(0.2f, 0.89f),
+            new Vector2(0.8f, 0.99f), "", RewardLabelSize, Color.white);
+        _cardTitle.raycastTarget = false;
+        ApplyTypography(_cardTitle);
+        var back = UIBuilder.Button(cardSelectPanel.transform, "BackToRewards", "보상 목록", 34,
+            ReturnToRewardList, new Color(0.29f, 0.32f, 0.39f));
+        UIBuilder.SetAnchors((RectTransform)back.transform, new Vector2(0.78f, 0.025f), new Vector2(0.98f, 0.12f));
     }
 
     void NormalizeRewardTypography()
@@ -141,6 +165,7 @@ public class RewardManager : MonoBehaviour
 
     public IEnumerator ShowReward(Monster monster = null)
     {
+        bool offersConsumable = monster != null && Random.value < Tuning.ConsumableRewardChance;
         AudioManager.Play(GameSound.Reward);
         _isProceeded = false;
 
@@ -152,23 +177,39 @@ public class RewardManager : MonoBehaviour
             goldAmount.text = $"+{_pendingGold}";
         }
 
-        //--- 2026-06-30 카드마다 모양(몬스터별 가중치 독립추첨) + 색(효과)을 함께 확정. 색은 카드에 고정되어 덱에 들어감.
         var shapes = monster != null ? monster.RewardShapes : null;
+        _consumableOffers.Clear();
+        if (offersConsumable)
+        {
+            var bombShape = RollShape(shapes);
+            if (bombShape != null) _consumableOffers.Add((bombShape, BlockColors.Bomb));
+            var cutterShape = LoadShape(BlockColors.LineCutterShape);
+            if (cutterShape != null) _consumableOffers.Add((cutterShape, BlockColors.LineCutter));
+        }
+
+        _openCardReward = null;
+        _blockOffers.Clear();
         for (int i = 0; i < rewardCards.Length; i++)
         {
-            GameObject prefab = RollShape(shapes);
-            if (prefab == null) continue;
-            int colorID = CharacterBuilds.RollOfferColor(Run.stats.character, prefab.name);
-            rewardCards[i].Setup(prefab, colorID);
+            var prefab = RollShape(shapes);
+            if (prefab != null) _blockOffers.Add((prefab, CharacterBuilds.RollDeckOfferColor(Run.stats.character)));
         }
 
         //--- 2026-06-23 유물은 엘리트/보스 노드에서만, 종류당 1개(중복 제외). 다 모았으면 버튼 X
         var node = Run.mapState?.GetNode(Run.mapState.currentNodeId);
         bool relicNode = node != null && (node.type == NodeType.Elite || node.type == NodeType.Boss);
-        _pendingRelic = relicNode ? RelicRegistry.GetRandomExcluding(Run.ownedRelics) : null;
+        _relicChoices.Clear();
+        if (node != null && node.type == NodeType.Elite &&
+            !Run.mapState.completedNodeIds.Any(id => Run.mapState.GetNode(id)?.type == NodeType.Elite))
+        {
+            foreach (var buildRelic in new Relic[] { new Relic_WideAnvil(), new Relic_ChainFuse() })
+                if (!Run.ownedRelics.Any(relic => relic.GetType() == buildRelic.GetType())) _relicChoices.Add(buildRelic);
+        }
+        _pendingRelic = relicNode ? RelicRegistry.GetRandomExcluding(Run.ownedRelics.Concat(_relicChoices)) : null;
 
-        blockCardButton.gameObject.SetActive(true);
-        relicButton.gameObject.SetActive(_pendingRelic != null);
+        blockCardButton.gameObject.SetActive(_blockOffers.Count > 0);
+        _consumableButton.gameObject.SetActive(_consumableOffers.Count > 0);
+        relicButton.gameObject.SetActive(_pendingRelic != null || _relicChoices.Count > 0);
         skipButton.gameObject.SetActive(true);
         RealignButtons();
 
@@ -223,31 +264,90 @@ public class RewardManager : MonoBehaviour
 
     public void OnCardSelected(GameObject blockPrefab, int colorID)
     {
+        if (_openCardReward == null || blockPrefab == null) return;
         AudioManager.Play(GameSound.Reward);
-        //--- 2026-07-01 널 가드 (씬 전환/미배치 시 크래시 방지)
-        if (GameManager.Instance != null && GameManager.Instance.spawner != null)
-            GameManager.Instance.spawner.AddBlockToPool(blockPrefab, colorID);
-        cardSelectPanel.SetActive(false);
-        blockCardButton.gameObject.SetActive(false);
+        GameManager.Instance?.spawner?.AddBlockToPool(blockPrefab, colorID);
+        _openCardReward.gameObject.SetActive(false);
         RealignButtons();
-        rewardSelectPanel.SetActive(true);
+        ReturnToRewardList();
     }
 
-    public void ClickBlockButton()
+    public void ClickBlockButton() => OpenCardReward(blockCardButton, _blockOffers, "블록 보상");
+
+    void OpenCardReward(Button reward, List<(GameObject prefab, int color)> offers, string title)
     {
+        if (!reward.gameObject.activeInHierarchy || offers.Count == 0) return;
+        _openCardReward = reward;
+        _cardTitle.text = title;
+        for (int i = 0; i < rewardCards.Length; i++)
+        {
+            var card = rewardCards[i];
+            bool hasOffer = i < offers.Count;
+            card.gameObject.SetActive(hasOffer);
+            if (!hasOffer) continue;
+            var (prefab, color) = offers[i];
+            card.Setup(prefab, color);
+            UIBuilder.SetRect((RectTransform)card.transform, new Vector2((i + 0.5f) / offers.Count, 0.51f),
+                new Vector2(Mathf.Min(0.27f, 0.72f / offers.Count), 0.74f), Vector2.one * 0.5f);
+        }
         rewardSelectPanel.SetActive(false);
         cardSelectPanel.SetActive(true);
     }
 
+    void ReturnToRewardList()
+    {
+        _openCardReward = null;
+        if (_relicOptions != null) { Destroy(_relicOptions); _relicOptions = null; }
+        cardSelectPanel.SetActive(false);
+        rewardSelectPanel.SetActive(true);
+    }
+
     public void ClickRelicButton()
     {
-        if (_pendingRelic == null) return;
+        if (_relicChoices.Count == 0)
+        {
+            if (_pendingRelic != null) ClaimRelic(_pendingRelic);
+            return;
+        }
+
+        var offers = new List<Relic>(_relicChoices);
+        if (_pendingRelic != null) offers.Add(_pendingRelic);
+        foreach (var card in rewardCards) card.gameObject.SetActive(false);
+        _cardTitle.text = "유물 하나 선택";
+        _relicOptions = UIBuilder.NewUI("RelicOptions", cardSelectPanel.transform, typeof(RectTransform));
+        for (int i = 0; i < offers.Count; i++)
+        {
+            Relic relic = offers[i];
+            var btn = UIBuilder.Button(_relicOptions.transform, $"Relic_{RelicRegistry.IndexOf(relic)}", null, 0,
+                () => ClaimRelic(relic), new Color(0.31f, 0.24f, 0.36f));
+            UIBuilder.SetRect((RectTransform)btn.transform, new Vector2((i + 0.5f) / offers.Count, 0.52f),
+                new Vector2(0.28f, 0.65f), Vector2.one * 0.5f);
+            var icon = UIBuilder.Image(btn.transform, "Icon", Color.white);
+            icon.sprite = relic.GetIcon();
+            icon.preserveAspect = true;
+            icon.raycastTarget = false;
+            UIBuilder.SetAnchors(icon.rectTransform, new Vector2(0.14f, 0.51f), new Vector2(0.86f, 0.91f));
+            var name = UIBuilder.ChildText(btn.transform, "Name", new Vector2(0.05f, 0.38f), new Vector2(0.95f, 0.54f),
+                relic.Name, 41, new Color(1f, 0.81f, 0.44f));
+            ApplyTypography(name);
+            UIBuilder.ChildText(btn.transform, "Description", new Vector2(0.08f, 0.07f), new Vector2(0.92f, 0.4f),
+                relic.Description, 30, Color.white);
+        }
+        rewardSelectPanel.SetActive(false);
+        cardSelectPanel.SetActive(true);
+    }
+
+    void ClaimRelic(Relic relic)
+    {
+        if (relic != _pendingRelic && !_relicChoices.Contains(relic)) return;
         if (relicHolder == null) relicHolder = FindFirstObjectByType<RelicHolder>();
-        if (relicHolder == null) return;   //--- 2026-07-01 널 가드
-        relicHolder.AddRelic(_pendingRelic);
+        if (relicHolder == null) return;
+        relicHolder.AddRelic(relic);
         _pendingRelic = null;
+        _relicChoices.Clear();
         relicButton.gameObject.SetActive(false);
         RealignButtons();
+        ReturnToRewardList();
     }
 
     public void ClickSkipButton()
@@ -259,16 +359,17 @@ public class RewardManager : MonoBehaviour
 
     void RealignButtons()
     {
-        // SkipButton은 우하단 고정 위치. 나머지(골드/블록/유물)는 위 슬롯부터 채움 (크기 고정)
+        // SkipButton은 우하단 고정 위치. 나머지 보상은 위 슬롯부터 채움
         //--- 2026-07-15 골드 버튼을 맨 위에 추가. x는 0.72까지만(우하단 스킵 버튼 0.75~와 안 겹치게)
         var active = new List<RectTransform>();
         if (goldButton != null && goldButton.gameObject.activeSelf) active.Add(goldButton.GetComponent<RectTransform>());
         if (blockCardButton.gameObject.activeSelf) active.Add(blockCardButton.GetComponent<RectTransform>());
+        if (_consumableButton.gameObject.activeSelf) active.Add(_consumableButton.GetComponent<RectTransform>());
         if (relicButton.gameObject.activeSelf) active.Add(relicButton.GetComponent<RectTransform>());
 
         const float topY = 0.72f;
-        const float slotHeight = 0.19f;
         const float spacing = 0.04f;
+        float slotHeight = Mathf.Min(0.19f, (topY - 0.04f - spacing * (active.Count - 1)) / Mathf.Max(1, active.Count));
 
         for (int i = 0; i < active.Count; i++)
         {

@@ -28,6 +28,7 @@ public static class Tuning
     public const int EnrageRows = 2;                   // 광폭화 후 줄 추가 개수
 
     // 밸런스
+    public const float ConsumableRewardChance = 0.25f;
     public const int BurnStacksPerBlock = 4;
     public const int PoisonStacksPerBlock = 2;
     public const int ShieldPerDelay = 10;   //--- 2026-07-03 방패 N개당 몬스터 공격을 1턴 "지연"(스킵 아님)
@@ -49,13 +50,14 @@ public static class Tuning
     public const float BlockDestroyShakeDuration = 0.3f;// 블록 파괴 시 카메라 흔들림 지속(초)
 
     // 레이아웃
-    //--- 2026-07-01 PreviewY는 방향 인식 배치로 대체됨(미사용). 남겨둠(참조 안전용).
-    public const float PreviewY = 18f;                // (구) 미리보기/홀드 세로 위치
+    public const float PreviewY = 18f;
+    public const float BoardCameraPadding = 2.5f;
     public const float ActorMinGap = 6f;              // 플레이어/몬스터 보드 모서리와의 최소 간격
     public const float PreviewMiniScale = 0.7f;       // 미니 블록 스케일
     public const float PreviewFrameSize = 3.4f;       // 미니 액자 한 변
     public const float PreviewFrameGap = 0.6f;        // 액자 사이/보드 여백
-    public const float PreviewBoardMargin = 2.2f;     // 미리보기·홀드와 보드 모서리 간격
+    public const float SwapSlotSize = 4.6f;
+    public const float SwapSlotBoardGap = 0.6f;
 
     //--- 2026-07-01 상태 뱃지(플레이어 버프 / 몬스터 디버프) 공용 크기·간격 — 버프/디버프 시각 통일
 }

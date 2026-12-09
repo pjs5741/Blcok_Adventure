@@ -21,6 +21,8 @@ public static class RelicRegistry
         () => new Relic_BlastCell(),
         () => new Relic_Still(),
         () => new Relic_FilterFlask(),
+        () => new Relic_WideAnvil(),
+        () => new Relic_ChainFuse(),
     };
 
     public static Relic GetRandom() => All[UnityEngine.Random.Range(0, All.Length)]();

@@ -4,7 +4,7 @@ using UnityEngine.UI;
 public sealed class BlockCardKeywords
 {
     public const string SingleUse = "일회성";
-    const string SingleUseDescription = "획득 시 주머니에 들어갑니다. V로 꺼내 Space로 놓으면 하나를 소모합니다. C 홀드와 V 교체는 한 턴에 합쳐 한 번만 할 수 있습니다.";
+    const string SingleUseDescription = "획득 시 아이템 주머니에 들어갑니다. V로 꺼내 Space로 놓으면 하나를 소모합니다. C 홀드와 V 교체는 한 턴에 합쳐 한 번만 할 수 있습니다.";
 
     readonly Button _effect;
     readonly Button _singleUse;

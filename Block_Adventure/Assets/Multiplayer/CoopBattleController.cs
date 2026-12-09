@@ -107,6 +107,7 @@ public sealed class CoopBattleController : IDisposable
             yield break;
         }
 
+        _grid.RecordCoopPlacement(Mathf.Min(resolve.ownDamage, monster.CurrentHp));
         yield return PlayAttack(monster, resolve.ownDamage, partner: false);
         yield return PlayAttack(monster, resolve.partnerDamage, partner: true);
         if (resolve.ownPoisonDamage > 0 || resolve.partnerPoisonDamage > 0)

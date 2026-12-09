@@ -1,7 +1,6 @@
 ﻿using UnityEngine;
 using System.Collections.Generic;
 using System.Linq;
-using UnityEngine.UI;
 
 public class BlockSpawner : MonoBehaviour
 {
@@ -33,7 +32,8 @@ public class BlockSpawner : MonoBehaviour
     private NextBlock? _holdSlot;           // 홀드 슬롯 (비어있으면 null)
     private bool _swapUsedThisTurn;
     private NextBlock? _pocketDisplacedBlock;
-    private Text _swapHint;
+    private BattleSwapSlotView _holdView;
+    private BattleSwapSlotView _pocketView;
 
     // 색상 정의용 구조체 (ID와 색상값 짝꿍)
     [System.Serializable]
@@ -79,7 +79,7 @@ public class BlockSpawner : MonoBehaviour
         _previewBuffer.RemoveAt(0);
         SpawnFrom(nb);
         RefreshPreviewUI();
-        RefreshSwapHint();
+        RefreshSwapSlots();
     }
 
     // 미리보기 버퍼를 최소 (현재 1 + 미리보기 PREVIEW_AHEAD)개로 채움. 모양은 셔플백, 색은 랜덤으로 미리 확정.
@@ -151,8 +151,7 @@ public class BlockSpawner : MonoBehaviour
 
         _swapUsedThisTurn = true;
         RefreshPreviewUI();
-        RefreshHoldUI();
-        RefreshSwapHint();
+        RefreshSwapSlots();
     }
 
     public void UsePocket()
@@ -167,7 +166,7 @@ public class BlockSpawner : MonoBehaviour
         Destroy(_activeMovement.gameObject);
         SpawnFrom(new NextBlock { prefab = prefab, colorID = entry.colorID, color = BlockColors.Get(entry.colorID) });
         RefreshPreviewUI();
-        RefreshSwapHint();
+        RefreshSwapSlots();
     }
 
     bool CanSwap() => !_swapUsedThisTurn && _activeMovement != null && _activeMovement.enabled;
@@ -180,24 +179,7 @@ public class BlockSpawner : MonoBehaviour
         _previewBuffer.Insert(0, displaced);
         _pocketDisplacedBlock = null;
         RefreshPreviewUI();
-        RefreshSwapHint();
-    }
-
-    public void BindSwapHint(Text hint)
-    {
-        _swapHint = hint;
-        RefreshSwapHint();
-    }
-
-    void RefreshSwapHint()
-    {
-        if (_swapHint == null) return;
-
-        string pocket = Run.pocket.Count == 0 ? "주머니 비었음"
-            : $"{BlockColors.Name(Run.pocket[0].colorID)} · 총 {Run.pocket.Count}개";
-        string hold = HasHoldRelic() ? "C 홀드" : "C 홀드 · 유물 필요";
-        _swapHint.text = $"{hold}\nV {pocket}";
-        _swapHint.color = _swapUsedThisTurn ? new Color(0.62f, 0.65f, 0.71f) : Color.white;
+        RefreshSwapSlots();
     }
 
     // [천리안 유물] 다음 N개 블록 미리보기 정보
@@ -222,21 +204,46 @@ public class BlockSpawner : MonoBehaviour
     public bool HasClairvoyance() => Run.ownedRelics != null && Run.ownedRelics.Any(r => r is Relic_Clairvoyance);
 
     private List<GameObject> _previewVisuals = new List<GameObject>();
-    private List<GameObject> _holdVisuals = new List<GameObject>();
     private static Sprite _boxSprite;
 
-    //--- 2026-07-01 미리보기/홀드: 상수는 Tuning 단일 소스로 정리(스케일/간격만). 배치는 사용자 요구대로 고정.
-    //  항상 미리보기=판 왼쪽 바깥, 홀드=판 오른쪽. y는 고정(PreviewY), x만 보드 폭 따라 변함. (판 뒤집혀도 위/아래로 안 감)
     private float MiniScale => Tuning.PreviewMiniScale;
     private float FrameSize => Tuning.PreviewFrameSize;
-    private float PreviewStepDist => FrameSize + Tuning.PreviewFrameGap;      // 프레임 사이 간격(겹침 방지)
+    Vector3 PreviewBase => new Vector3(-3.2f, Mathf.Min(Tuning.PreviewY, myGrid.data.height - 0.5f - FrameSize * 0.5f), 0f);
+    Vector3 PreviewStep => Vector3.down * (FrameSize + Tuning.PreviewFrameGap);
 
-    Vector3 PreviewBase => new Vector3(-3.2f, Tuning.PreviewY, 0f);                     // 판 왼쪽 바깥(x 고정, y 고정)
-    Vector3 PreviewStep => Vector3.down * PreviewStepDist;                              // 아래로 스택
-    Vector3 HoldPos     => new Vector3(myGrid.data.width + 2.2f, Tuning.PreviewY, 0f);  // 판 오른쪽(x만 폭 따라, y 고정)
+    public static Vector3 HoldSlotPosition(int width, int height)
+    {
+        float halfSize = Tuning.SwapSlotSize * 0.5f;
+        return new Vector3(width - 0.5f + Tuning.SwapSlotBoardGap + halfSize,
+            Mathf.Min(Tuning.PreviewY, height - 0.5f - halfSize), 0f);
+    }
 
-    // 외부(피벗 등 그리드 변형)에서 미리보기/홀드 표시를 강제 갱신
-    public void RefreshVisuals() { RefreshPreviewUI(); RefreshHoldUI(); }
+    // 외부(피벗 등 그리드 변형)에서 미리보기와 교체 슬롯의 위치를 맞춘다.
+    public void RefreshVisuals()
+    {
+        RefreshPreviewUI();
+        RefreshSwapSlots();
+    }
+
+    public void RefreshSwapSlots()
+    {
+        if (myGrid == null || myGrid.data == null) return;
+        _holdView ??= new BattleSwapSlotView(transform, false);
+        _pocketView ??= new BattleSwapSlotView(transform, true);
+
+        Vector3 holdPos = HoldSlotPosition(myGrid.data.width, myGrid.data.height);
+        _holdView.Position = holdPos;
+        _pocketView.Position = holdPos + Vector3.down * (Tuning.SwapSlotSize + Tuning.PreviewFrameGap);
+
+        bool locked = !HasHoldRelic();
+        var held = _holdSlot;
+        _holdView.Show(held?.prefab.name, held?.colorID ?? 0, locked, _swapUsedThisTurn);
+        bool equipped = _pocketDisplacedBlock.HasValue;
+        int remaining = Run.pocket.Count;
+        var next = remaining > 0 ? Run.pocket[0] : null;
+        string pocketLabel = equipped ? "꺼냄" : remaining > 0 ? $"×{remaining}" : null;
+        _pocketView.Show(next?.blockName, next?.colorID ?? 0, false, _swapUsedThisTurn, pocketLabel);
+    }
 
     // [천리안] 다음 블록 PREVIEW_AHEAD개를 그리드 왼쪽에 미니 + 액자로 표시
     void RefreshPreviewUI()
@@ -252,16 +259,6 @@ public class BlockSpawner : MonoBehaviour
             _previewVisuals.Add(MakeFrame(pos));
             _previewVisuals.Add(MakeMiniVisual(nexts[i], pos));
         }
-    }
-
-    // [홀드] 보관 중인 블록을 그리드 오른쪽 위에 미니 + 액자로 표시
-    void RefreshHoldUI()
-    {
-        foreach (var g in _holdVisuals) if (g != null) Destroy(g);
-        _holdVisuals.Clear();
-        if (_holdSlot == null) return;
-        _holdVisuals.Add(MakeFrame(HoldPos));
-        _holdVisuals.Add(MakeMiniVisual(_holdSlot.Value, HoldPos));
     }
 
     // 미니 블록 뒤 액자(반투명 배경 박스)
@@ -352,7 +349,7 @@ public class BlockSpawner : MonoBehaviour
         Run.AddBlock(new DeckEntry(prefab.name, colorID));
         if (BlockColors.IsConsumable(colorID))
         {
-            RefreshSwapHint();
+            RefreshSwapSlots();
             return;
         }
 

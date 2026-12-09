@@ -12,7 +12,13 @@ public class ShopManager : MonoBehaviour
     public int relicPrice = 100;
     public int removePrice = 75;   //--- 2026-06-30 카드 제거 비용(장당)
 
+    public const int ReforgePrice = 35;
+    static readonly string[] ReforgeShapes = { "Block_I", "Block_J", "Block_L", "Block_S", "Block_Z", "Block_T", "Block_Square" };
+
     private Transform _canvas;
+    private Button _reforgeButton;
+    private GameObject _reforgePanel;
+    private bool _reforged;
 
     private Text goldText;
     private Transform itemContainer;
@@ -56,6 +62,9 @@ public class ShopManager : MonoBehaviour
 
         //--- 2026-06-30 카드 제거 버튼 (장당 골드)
         _canvas = canvas;
+        _reforgeButton = UIBuilder.Button(canvas, "ReforgeBlock", $"재가공 ({ReforgePrice}골드)", 30, OpenReforge,
+            new Color(0.49f, 0.29f, 0.18f));
+        UIBuilder.SetAnchors((RectTransform)_reforgeButton.transform, new Vector2(0.02f, 0.83f), new Vector2(0.26f, 0.90f));
         if (canvas.Find("RemoveCardBtn") == null)
         {
             var removeBtn = UIBuilder.Button(canvas, "RemoveCardBtn", $"카드 제거 ({removePrice}골드)", 30, OpenDeckEdit, new Color(0.45f, 0.3f, 0.5f));
@@ -68,6 +77,75 @@ public class ShopManager : MonoBehaviour
         var go = new GameObject("DeckEdit");
         var panel = go.AddComponent<DeckEditPanel>();
         panel.Open(_canvas, 0, removePrice, UpdateGoldUI);   // 골드 비용 방식
+    }
+
+    void OpenReforge()
+    {
+        if (_reforged || Run.stats.gold < ReforgePrice) return;
+        var picker = new GameObject("ReforgePicker").AddComponent<DeckEditPanel>();
+        picker.OpenSelection(_canvas, "재가공할 블록 선택", ShowReforgeOptions);
+    }
+
+    void ShowReforgeOptions(DeckEntry card)
+    {
+        _reforgePanel = UIBuilder.NewUI("ReforgeOptions", _canvas, typeof(RectTransform), typeof(Image));
+        _reforgePanel.GetComponent<Image>().color = new Color(0.04f, 0.05f, 0.08f, 0.98f);
+        UIBuilder.ChildText(_reforgePanel.transform, "Title", new Vector2(0.04f, 0.88f), new Vector2(0.96f, 0.99f),
+            $"블록 재가공 · {ReforgePrice}골드", 58, Color.white);
+        UIBuilder.ChildText(_reforgePanel.transform, "Color", new Vector2(0.05f, 0.72f), new Vector2(0.45f, 0.86f),
+            "색 바꾸기", 39, new Color(0.95f, 0.74f, 0.47f));
+        UIBuilder.ChildText(_reforgePanel.transform, "Shape", new Vector2(0.55f, 0.72f), new Vector2(0.95f, 0.86f),
+            "모양 바꾸기", 39, new Color(0.95f, 0.74f, 0.47f));
+
+        int index = 0;
+        for (int color = BlockColors.MinEffect; color <= BlockColors.MaxEffect; color++)
+        {
+            if (color == card.colorID || BlockColors.IsConsumable(color) || !CharacterBuilds.CanOfferColor(Run.stats.character, color))
+                continue;
+            int selected = color;
+            AddReforgeOption($"Color_{color}", 0.25f, index++, card.blockName, color,
+                BlockColors.Name(color), () => Reforge(card, card.blockName, selected));
+        }
+        index = 0;
+        foreach (string shape in ReforgeShapes)
+        {
+            if (shape == card.blockName) continue;
+            AddReforgeOption("Shape_" + shape, 0.75f, index++, shape, card.colorID,
+                "", () => Reforge(card, shape, card.colorID));
+        }
+
+        var close = UIBuilder.Button(_reforgePanel.transform, "Close", "취소", 32, CloseReforge, new Color(0.29f, 0.31f, 0.36f));
+        UIBuilder.SetAnchors((RectTransform)close.transform, new Vector2(0.39f, 0.04f), new Vector2(0.61f, 0.12f));
+    }
+
+    void AddReforgeOption(string name, float column, int index, string shape, int color, string label, System.Action choice)
+    {
+        var button = UIBuilder.Button(_reforgePanel.transform, name, null, 0, () => choice(), new Color(0.23f, 0.27f, 0.35f));
+        Vector2 center = new Vector2(column + (index % 2 == 0 ? -0.105f : 0.105f), 0.63f - index / 2 * 0.15f);
+        UIBuilder.SetRect((RectTransform)button.transform, center, new Vector2(0.19f, 0.13f), Vector2.one * 0.5f);
+        var art = UIBuilder.FindOrCreateRect(button.transform, "Block", new Vector2(0.03f, 0.04f), new Vector2(0.53f, 0.96f));
+        if (string.IsNullOrEmpty(label)) UIBuilder.Stretch(art);
+        else UIBuilder.ChildText(button.transform, "Label", new Vector2(0.48f, 0.02f), new Vector2(0.96f, 0.98f), label, 32, Color.white);
+        ShapeMiniView.Build(art, shape, color, showIcons: true);
+    }
+
+    void Reforge(DeckEntry card, string shape, int color)
+    {
+        if (_reforged || !Run.deck.Contains(card) || Run.stats.gold < ReforgePrice) return;
+        Run.stats.gold -= ReforgePrice;
+        card.blockName = shape;
+        card.colorID = color;
+        _reforged = true;
+        CloseReforge();
+        UpdateGoldUI();
+    }
+
+    void CloseReforge()
+    {
+        if (_reforgePanel == null) return;
+        _reforgePanel.SetActive(false);
+        Destroy(_reforgePanel);
+        _reforgePanel = null;
     }
 
     void GenerateOffers()
@@ -237,6 +315,11 @@ public class ShopManager : MonoBehaviour
     void UpdateGoldUI()
     {
         if (goldText != null) goldText.text = $"골드 {Run.stats.gold}";
+        if (_reforgeButton != null)
+        {
+            _reforgeButton.interactable = !_reforged && Run.stats.gold >= ReforgePrice;
+            if (_reforged) _reforgeButton.GetComponentInChildren<Text>().text = "재가공 완료";
+        }
     }
 
     //--- 2026-06-30 공용 UIBuilder로 위임(중복 제거)

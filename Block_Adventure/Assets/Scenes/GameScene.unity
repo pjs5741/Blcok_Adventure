@@ -498,7 +498,7 @@ Camera:
   far clip plane: 1000
   field of view: 34
   orthographic: 1
-  orthographic size: 15.5
+  orthographic size: 13
   m_Depth: -1
   m_CullingMask:
     serializedVersion: 2
@@ -2641,7 +2641,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   targetGrid: {fileID: 1658435051}
   autoCenterCamera: 1
-  padding: 5
+  padding: 2.5
   cameraDepth: -10
 --- !u!212 &1916635509
 SpriteRenderer:

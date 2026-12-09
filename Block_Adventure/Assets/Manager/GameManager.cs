@@ -49,8 +49,8 @@ public class GameManager : MonoBehaviour
 
     void Start()
     {
-        var swapHint = BattleControlsGuide.Create();
-        spawner?.BindSwapHint(swapHint);
+        BattleControlsGuide.Create();
+        spawner?.RefreshSwapSlots();
         if (Run.IsInitialized) Run.stats.ResetBattleBuffs();
 
         var canvas = UIScale.FindSceneCanvas();
@@ -88,6 +88,7 @@ public class GameManager : MonoBehaviour
         if (monster != null && monster.IsDead)
             yield return new WaitWhile(() => monster.IsDeathPlaying);
 
+        if (monster != null && monster.LeavesResidue) yield return ShowDeathResidue();
         if (blockGrid != null) yield return blockGrid.RestorePivot();
 
         // 보상: 각자 자기 덱에 카드 획득(개인별)
@@ -112,6 +113,12 @@ public class GameManager : MonoBehaviour
     {
         yield return new WaitForSeconds(0.3f);
         if (!CoopSession.Active) CurrentMonster?.RefreshTelegraph();
+        if (CurrentMonster != null && CurrentMonster.LeavesResidue)
+        {
+            blockGrid.PrepareResidueMarks();
+            FloatingDamage.SpawnLabel(CurrentMonster.transform.position + Vector3.up * 7f,
+                "표시된 칸을 지우면 잔해를 막을 수 있다", new Color(1f, 0.76f, 0.26f), 0.53f);
+        }
 
         while (!IsTerminated() && !(_coop?.Ended ?? false))
         {
@@ -169,6 +176,7 @@ public class GameManager : MonoBehaviour
     IEnumerator CalculatePhase()
     {
         CurrentState = GameState.Calculate;
+        if (CurrentMonster != null && CurrentMonster.LeavesResidue) blockGrid.PrepareResidueMarks();
         yield return StartCoroutine(blockGrid.ProcessTurn());
     }
 
@@ -245,6 +253,7 @@ public class GameManager : MonoBehaviour
         if (monster != null)
             yield return new WaitWhile(() => monster.IsDeathPlaying);
 
+        if (monster != null && monster.LeavesResidue) yield return ShowDeathResidue();
         yield return blockGrid.RestorePivot();
         yield return StartCoroutine(RewardPhase());
 
@@ -259,6 +268,16 @@ public class GameManager : MonoBehaviour
 
         blockGrid.SaveSnapshot();
         SceneManager.LoadScene("MapScene");
+    }
+
+    IEnumerator ShowDeathResidue()
+    {
+        int left = blockGrid.ResolveDeathResidue();
+        if (left < 0) yield break;
+        var position = new Vector3((blockGrid.data.width - 1) * 0.5f, blockGrid.data.height * 0.45f, 0f);
+        string label = left == 0 ? "잔해 없이 처치" : $"잔해 {left}칸";
+        FloatingDamage.SpawnLabel(position, label, new Color(1f, 0.76f, 0.26f), 0.65f);
+        yield return new WaitForSeconds(0.65f);
     }
 
     IEnumerator RewardPhase()

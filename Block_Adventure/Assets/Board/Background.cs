@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class Background : MonoBehaviour
@@ -7,10 +8,14 @@ public class Background : MonoBehaviour
 
     [Header("Camera Setting")]
     public bool autoCenterCamera = true;
-    public float padding = 5f;
+    public float padding = Tuning.BoardCameraPadding;
     public int cameraDepth = -10;
 
     bool _initialFitComplete;
+    bool _framePivoting;
+    float _cameraAspect;
+    readonly Dictionary<SpriteRenderer, (RuntimeAnimatorController controller, Sprite sprite)> _framingSprites = new();
+    static readonly List<Vector2> SpriteOutline = new();
     Transform _frame;
     Transform _parentBeforePivot;
     readonly SpriteRenderer[] _frameEdges = new SpriteRenderer[8];
@@ -65,6 +70,7 @@ public class Background : MonoBehaviour
     {
         if (targetGrid == null) return;
         FitFrame();
+        _framePivoting = true;
         _parentBeforePivot = transform.parent;
         transform.SetParent(pivot, true);
     }
@@ -74,6 +80,7 @@ public class Background : MonoBehaviour
         if (_frame == null) return;
         transform.SetParent(_parentBeforePivot, false);
         transform.localRotation = Quaternion.identity;
+        _framePivoting = false;
     }
 
     void OnDestroy()
@@ -83,8 +90,10 @@ public class Background : MonoBehaviour
 
     void LateUpdate()
     {
-        if (_initialFitComplete || targetGrid == null) return;
-        // Monster.Start에서 보스 스프라이트와 크기를 적용한 다음 첫 화면을 맞춘다.
+        if (targetGrid == null || _framePivoting) return;
+        var camera = autoCenterCamera ? Camera.main : null;
+        if (_initialFitComplete && (camera == null || Mathf.Approximately(camera.aspect, _cameraAspect))) return;
+        // Monster.Start에서 보스 크기를 적용한 뒤, 그리고 브라우저 화면 비율이 바뀔 때 맞춘다.
         ResizeAndReposition();
         _initialFitComplete = true;
     }
@@ -116,36 +125,72 @@ public class Background : MonoBehaviour
             Camera mainCam = Camera.main;
             if (mainCam != null)
             {
-                // ī�޶� ���� �߾��� �ٶ�
-                Vector3 worldCenter = transform.parent.TransformPoint(new Vector3(centerX, centerY, cameraDepth));
-                var position = new Vector3(worldCenter.x, worldCenter.y, cameraDepth);
+                var frame = CameraFrameForBoard(targetGrid.data.width, targetGrid.data.height, mainCam);
                 var shake = mainCam.GetComponent<CameraShake>();
-                if (shake != null) shake.SetPosition(position);
-                else mainCam.transform.position = position;
-                //--- 2026-06-24 긴 변 기준으로 줌 고정 → 회전 전후 줌 안 변함(확대 X), 위치만 판 중심 따라감
-                // 기존: height만 기준 → 회전 시 height(세로) 줄면 카메라가 당겨져 확대돼버림
-                // mainCam.orthographicSize = (targetGrid.data.height / 2f) + padding;
-                mainCam.orthographicSize = CameraSizeForBoard(targetGrid.data.width, targetGrid.data.height, mainCam);
+                if (shake != null) shake.SetPosition(frame.position);
+                else mainCam.transform.position = frame.position;
+                _cameraAspect = mainCam.aspect;
+                mainCam.orthographicSize = frame.size;
             }
         }
     }
 
-    // 가로판 바깥으로 이동한 큰 보스까지 화면에 포함한다. 복구 시 같은 계산으로 원래 줌을 얻는다.
-    public float CameraSizeForBoard(int width, int height, Camera camera)
+    public (Vector3 position, float size) CameraFrameForBoard(int width, int height, Camera camera)
     {
-        float size = Mathf.Max(width, height) / 2f + padding;
-        Vector3 center = transform.parent.TransformPoint(new Vector3((width - 1) / 2f, (height - 1) / 2f, 0f));
+        float aspect = Mathf.Max(camera.aspect, 0.1f);
+        Vector3 center = transform.parent.TransformPoint(new Vector3((width - 1) * 0.5f, (height - 1) * 0.5f, cameraDepth));
+        float slotRight = BlockSpawner.HoldSlotPosition(width, height).x + Tuning.SwapSlotSize * 0.5f;
+        float halfWidth = slotRight - (width - 1) * 0.5f + 0.5f;
+        float bottom = center.y - height * 0.5f - 0.5f;
+        float top = center.y + height * 0.5f + padding; // 스폰 영역
+
         foreach (var actor in FindObjectsByType<PivotActor>(FindObjectsSortMode.None))
         {
-            var sprite = actor.GetComponent<SpriteRenderer>();
-            if (sprite == null || !sprite.enabled || sprite.sprite == null) continue;
-            Bounds bounds = sprite.bounds;
-            Vector3 targetCenter = bounds.center + actor.GapTarget(width) - actor.transform.position;
-            const float margin = 1f;
-            float halfWidth = Mathf.Abs(targetCenter.x - center.x) + bounds.extents.x + margin;
-            float halfHeight = Mathf.Abs(targetCenter.y - center.y) + bounds.extents.y + margin;
-            size = Mathf.Max(size, halfWidth / Mathf.Max(camera.aspect, 0.1f), halfHeight);
+            var renderer = actor.GetComponent<SpriteRenderer>();
+            if (renderer == null || !renderer.enabled || renderer.sprite == null) continue;
+            var animator = actor.GetComponent<Animator>();
+            var controller = animator != null ? animator.runtimeAnimatorController : null;
+            // 공격 프레임이 바뀔 때 카메라가 튀지 않도록 기본 스프라이트를 기준으로 잡는다.
+            if (!_framingSprites.TryGetValue(renderer, out var sample) || sample.controller != controller)
+            {
+                sample = (controller, renderer.sprite);
+                _framingSprites[renderer] = sample;
+            }
+
+            var bounds = VisibleSpriteBounds(renderer, sample.sprite);
+            var offset = actor.GapTarget(width) - actor.transform.position;
+            bounds.center += offset;
+            halfWidth = Mathf.Max(halfWidth, Mathf.Abs(bounds.center.x - center.x) + bounds.extents.x + 1f);
+            bottom = Mathf.Min(bottom, bounds.min.y - 0.7f);
+            top = Mathf.Max(top, bounds.max.y + 0.7f);
         }
-        return size;
+
+        float size = Mathf.Max(Mathf.Max(width, height) * 0.5f + padding,
+            halfWidth / aspect, (top - bottom) * 0.5f);
+        float lowestCenter = top - size;
+        center.y = Mathf.Clamp(center.y, lowestCenter, Mathf.Max(lowestCenter, bottom + size));
+        return (center, size);
+    }
+
+    // 임포터가 만든 실루엣을 쓰면 스프라이트 시트의 투명 여백이 줌 계산에 포함되지 않는다.
+    public static Bounds VisibleSpriteBounds(SpriteRenderer renderer, Sprite sprite = null)
+    {
+        sprite ??= renderer.sprite;
+        Bounds bounds = default;
+        bool hasVertex = false;
+        for (int i = 0; i < sprite.GetPhysicsShapeCount(); i++)
+        {
+            SpriteOutline.Clear();
+            sprite.GetPhysicsShape(i, SpriteOutline);
+            foreach (Vector2 vertex in SpriteOutline)
+            {
+                var local = new Vector2(renderer.flipX ? -vertex.x : vertex.x, renderer.flipY ? -vertex.y : vertex.y);
+                Vector3 world = renderer.transform.TransformPoint(local);
+                if (hasVertex) bounds.Encapsulate(world);
+                else bounds = new Bounds(world, Vector3.zero);
+                hasVertex = true;
+            }
+        }
+        return hasVertex ? bounds : renderer.bounds;
     }
 }

@@ -4,12 +4,11 @@ using UnityEngine.UI;
 //--- 2026-08-10 전투 화면 왼쪽의 상시 조작 가이드. 처음 하는 플레이어가 키를 추측하지 않도록 이미지+실제 텍스트를 함께 표시한다.
 public static class BattleControlsGuide
 {
-    public static Text Create()
+    public static void Create()
     {
-        var existing = GameObject.Find("BattleControlsGuide");
-        if (existing != null) return existing.transform.Find("Root/SwapHint")?.GetComponent<Text>();
+        if (GameObject.Find("BattleControlsGuide") != null) return;
         var sprite = Resources.Load<Sprite>("UI/ControlsGuide-v1");
-        if (sprite == null) { Debug.LogWarning("조작 가이드 이미지를 찾을 수 없음: UI/ControlsGuide-v1"); return null; }
+        if (sprite == null) { Debug.LogWarning("조작 가이드 이미지를 찾을 수 없음: UI/ControlsGuide-v1"); return; }
 
         var canvasGo = new GameObject("BattleControlsGuide", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         var canvas = canvasGo.GetComponent<Canvas>();
@@ -21,24 +20,19 @@ public static class BattleControlsGuide
         // 플레이어 캐릭터가 화면 좌측 중단에 있으므로 그 옆 열을 쓰지 않는다.
         // 덱 버튼(x=0~11%, y=44~61%) 바로 위인 좌측 상단에 세로로 이어 붙인다.
         var root = UIBuilder.NewUI("Root", canvasGo.transform, typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
-        UIBuilder.SetAnchors((RectTransform)root.transform, new Vector2(0.005f, 0.62f), new Vector2(0.15f, 0.99f));
+        UIBuilder.SetAnchors((RectTransform)root.transform, new Vector2(0.005f, 0.67f), new Vector2(0.15f, 0.99f));
         root.GetComponent<Image>().color = new Color(0.025f, 0.035f, 0.06f, 0.88f);
         root.GetComponent<Image>().raycastTarget = false;
         root.GetComponent<CanvasGroup>().alpha = 1f;   // 자식 Text까지 흐려지지 않게 불투명 유지
 
         var art = UIBuilder.NewUI("KeyboardArt", root.transform, typeof(RectTransform), typeof(Image));
-        UIBuilder.SetAnchors((RectTransform)art.transform, new Vector2(0.02f, 0.42f), new Vector2(0.98f, 0.99f));
+        UIBuilder.SetAnchors((RectTransform)art.transform, new Vector2(0.02f, 0.28f), new Vector2(0.98f, 0.99f));
         var image = art.GetComponent<Image>(); image.sprite = sprite; image.preserveAspect = true; image.raycastTarget = false;
 
         // 이미지 아래에 바로 붙는 단일 설명부. 키캡과 설명이 좌우로 따로 놀지 않도록 한 줄씩 정렬한다.
-        MakeLabel(root.transform, "Move", "방향키", "이동", 0.34f, 0.41f);
-        MakeLabel(root.transform, "Rotate", "A / S", "회전", 0.27f, 0.34f);
-        MakeLabel(root.transform, "Drop", "SPACE", "즉시 놓기", 0.20f, 0.27f);
-
-        var hint = UIBuilder.Text(root.transform, "SwapHint", "C 홀드\nV 주머니", 22, Color.white, TextAnchor.MiddleCenter);
-        UIBuilder.SetAnchors(hint.rectTransform, new Vector2(0.04f, 0.025f), new Vector2(0.96f, 0.19f));
-        hint.font = UIFont.Bold; hint.raycastTarget = false; AddOutline(hint);
-        return hint;
+        MakeLabel(root.transform, "Move", "방향키", "이동", 0.19f, 0.27f);
+        MakeLabel(root.transform, "Rotate", "A / S", "회전", 0.10f, 0.19f);
+        MakeLabel(root.transform, "Drop", "SPACE", "즉시 놓기", 0.01f, 0.10f);
     }
 
     static void MakeLabel(Transform parent, string name, string keys, string action, float y0, float y1)

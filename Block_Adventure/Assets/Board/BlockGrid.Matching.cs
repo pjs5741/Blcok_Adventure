@@ -4,7 +4,79 @@ using System.Collections.Generic;
 
 public partial class BlockGrid
 {
-    (Transform piece, (bool vertical, int index) target)? _placedLineCut;
+    (Transform piece, (bool vertical, int first, int last) target)? _placedLineCut;
+    readonly List<Transform> _residueMarks = new();
+    bool _residuePrepared;
+    int _placementChain, _placementLines;
+    float _placementDamage;
+    PlacementRelic _placementRelics;
+
+    public void RecordCoopPlacement(float damage)
+        => Run.stats?.bestPlacement?.Consider(_placementChain, _placementLines, damage, _placementRelics);
+
+    public void PrepareResidueMarks()
+    {
+        if (_residuePrepared) return;
+        // 보드 오른쪽에 가까운 기존 컬러 칸부터 최대 세 칸을 표시한다.
+        for (int y = 0; y < data.height && _residueMarks.Count < 3; y++)
+            for (int x = data.width - 1; x >= 0 && _residueMarks.Count < 3; x--)
+            {
+                var block = data.gridArray[x, y];
+                if (block == null || GetColorID(block) is < BlockColors.MinEffect or > BlockColors.MaxEffect) continue;
+                _residueMarks.Add(block);
+                var marker = new GameObject("ResidueMark", typeof(SpriteRenderer));
+                marker.transform.SetParent(block, false);
+                marker.transform.localPosition = new Vector3(0, 0, -0.1f);
+                marker.transform.localScale = Vector3.one * 0.76f;
+                var renderer = marker.GetComponent<SpriteRenderer>();
+                renderer.sprite = GetResidueMarkSprite();
+                renderer.sortingOrder = 12;
+                renderer.color = new Color(1f, 0.76f, 0.26f);
+            }
+        _residuePrepared = _residueMarks.Count > 0;
+    }
+
+    static Sprite _residueMarkSprite;
+    static Sprite GetResidueMarkSprite()
+    {
+        if (_residueMarkSprite != null) return _residueMarkSprite;
+        const int size = 16;
+        var pixels = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                int dx = Mathf.Min(x, size - 1 - x), dy = Mathf.Min(y, size - 1 - y);
+                if (Mathf.Min(dx, dy) < 2 && Mathf.Max(dx, dy) < 6)
+                    pixels[x + y * size] = new Color32(255, 255, 255, 255);
+            }
+        var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+        texture.SetPixels32(pixels);
+        texture.Apply(false, true);
+        _residueMarkSprite = Sprite.Create(texture, new Rect(0, 0, size, size), Vector2.one * 0.5f, size);
+        return _residueMarkSprite;
+    }
+
+    public int ResolveDeathResidue()
+    {
+        if (!_residuePrepared) return -1;
+        int left = 0;
+        foreach (var mark in _residueMarks)
+        {
+            if (mark == null) continue;
+            var cell = Vector2Int.RoundToInt(mark.position);
+            if (!IsValidIndex(cell.x, cell.y) || data.gridArray[cell.x, cell.y] != mark) continue;
+            var block = mark.GetComponent<BlockColor>();
+            if (block == null) continue;
+            block.SetColorInfo(BlockColors.Gray, Color.gray);
+            var marker = mark.Find("ResidueMark");
+            if (marker != null) Destroy(marker.gameObject);
+            left++;
+        }
+
+        _residueMarks.Clear();
+        _residuePrepared = false;
+        return left;
+    }
 
     //--- 2026-06-29 금 블럭(보물): 깨질 때 골드 지급. 회색(99)과 달리 줄 클리어 가능(non-gray 취급), 색매칭 X, 데미지 X.
     public const int GoldBlockID = 98;
@@ -51,6 +123,9 @@ public partial class BlockGrid
     {
         yield return new WaitForSeconds(0.05f);
 
+        _placementChain = _placementLines = 0;
+        _placementDamage = 0f;
+        _placementRelics = PlacementRelic.None;
         CoopLastAttackDmg = 0f;   //--- 2026-07-06 협동: 이번 턴 공격 데미지 누적(연출은 resolve에서)
 
         // 락 직후 폭탄 자동 폭발 (반경1 AoE) — 줄/색매칭 검사 전에 먼저 처리
@@ -58,35 +133,48 @@ public partial class BlockGrid
         var cut = _placedLineCut;
         _placedLineCut = null;
         yield return ResolveMatches(playerPlacement: true, cut: cut);
+        if (!CoopSession.Active && Run.stats != null)
+        {
+            Run.stats.bestPlacement ??= new PlacementHighlight();
+            Run.stats.bestPlacement.Consider(_placementChain, _placementLines, _placementDamage, _placementRelics);
+        }
     }
 
-    bool TryGetLineCut(Transform piece, out (bool vertical, int index) target)
+    bool TryGetLineCut(Transform piece, out (bool vertical, int first, int last) target)
     {
         target = default;
         if (piece.childCount != 4 || GetColorID(piece.GetChild(0)) != BlockColors.LineCutter) return false;
 
-        var pivot = Vector2Int.RoundToInt(piece.position);
-        if (!IsValidIndex(pivot.x, pivot.y)) return false;
-        bool vertical = false;
+        var first = new Vector2Int(int.MaxValue, int.MaxValue);
+        var last = new Vector2Int(int.MinValue, int.MinValue);
         foreach (Transform child in piece)
         {
             var cell = Vector2Int.RoundToInt(child.position);
             if (!IsValidIndex(cell.x, cell.y)) return false;
-            vertical |= cell.x != pivot.x;
+            first = Vector2Int.Min(first, cell);
+            last = Vector2Int.Max(last, cell);
         }
-        target = (vertical, vertical ? pivot.x : pivot.y);
+
+        if (first.y == last.y && last.x - first.x == piece.childCount - 1)
+            target = (true, first.x, last.x);
+        else if (first.x == last.x && last.y - first.y == piece.childCount - 1)
+            target = (false, first.y, last.y);
+        else
+            return false;
         return true;
     }
 
-    void AddLineCutBlocks(HashSet<Transform> targets, Transform piece, (bool vertical, int index) cut)
+    void AddLineCutBlocks(HashSet<Transform> targets, Transform piece, (bool vertical, int first, int last) cut)
     {
         int length = cut.vertical ? data.height : data.width;
-        for (int i = 0; i < length; i++)
-        {
-            Transform block = cut.vertical ? data.gridArray[cut.index, i] : data.gridArray[i, cut.index];
-            if (block != null) targets.Add(block);
-        }
+        for (int lane = cut.first; lane <= cut.last; lane++)
+            for (int i = 0; i < length; i++)
+            {
+                Transform block = cut.vertical ? data.gridArray[lane, i] : data.gridArray[i, lane];
+                if (block != null) targets.Add(block);
+            }
 
+        // A bomb resolves before line cutting and may drop surviving cutter cells.
         if (piece == null) return;
         foreach (Transform child in piece)
         {
@@ -96,9 +184,10 @@ public partial class BlockGrid
         }
     }
 
-    IEnumerator ResolveMatches(bool playerPlacement = false, (Transform piece, (bool vertical, int index) target)? cut = null)
+    IEnumerator ResolveMatches(bool playerPlacement = false, (Transform piece, (bool vertical, int first, int last) target)? cut = null)
     {
         bool hasEvent;
+        bool colorFall = false;
         comboCount = 0;
         currentDamageMultiplier = 1f;
         do
@@ -124,7 +213,11 @@ public partial class BlockGrid
                 hasEvent = true;
                 comboCount++;
 
-                AttackContext ctx = new AttackContext { comboCount = comboCount, playerPlacement = playerPlacement };
+                AttackContext ctx = new AttackContext {
+                    comboCount = comboCount, playerPlacement = playerPlacement,
+                    followsColorFall = playerPlacement && colorFall && matchBlocks.Count > 0 &&
+                        (_placementRelics & PlacementRelic.ChainFuse) == 0
+                };
 
                 for (int y = 0; y < data.height; ++y)
                     if (IsLineClearable(data.gridArray, y, allowTimeBomb: playerPlacement)) ctx.lineClearCount++;
@@ -190,8 +283,16 @@ public partial class BlockGrid
                 float totalBaseDamage = (colorBlockDamage + lineBlockDamage) * comboMult;
 
                 //--- 2026-06-23 유물 조건부 배율 (미보유 시 ×1 → 무영향)
-                if (comboCount >= 4) totalBaseDamage *= playerStats.chainComboBonus;        // 성좌의 사슬
-                if (GetFillRatio() >= Tuning.GlassHeartFillThreshold) totalBaseDamage *= playerStats.glassHeartBonus; // 유리 심장
+                if (comboCount >= 4)
+                {
+                    if (totalBaseDamage > 0f && playerStats.chainComboBonus > 1f) ctx.relics |= PlacementRelic.StarChain;
+                    totalBaseDamage *= playerStats.chainComboBonus;
+                }
+                if (GetFillRatio() >= Tuning.GlassHeartFillThreshold)
+                {
+                    if (totalBaseDamage > 0f && playerStats.glassHeartBonus > 1f) ctx.relics |= PlacementRelic.GlassHeart;
+                    totalBaseDamage *= playerStats.glassHeartBonus;
+                }
 
                 ctx.damageMultiplier = totalBaseDamage / Mathf.Max(playerStats.EffectiveDamage, 1f);
                 currentDamageMultiplier = ctx.damageMultiplier;
@@ -239,7 +340,22 @@ public partial class BlockGrid
                 }
                 else if (battle != null) yield return StartCoroutine(battle.AttackRoutine(ctx));
 
-                if (matchBlocks.Count > 0)
+                if (playerPlacement)
+                {
+                    _placementChain = comboCount;
+                    _placementLines += ctx.lineClearCount;
+                    _placementDamage += ctx.damageDealt;
+                    _placementRelics |= ctx.relics;
+                    var newRelics = ctx.relics & (PlacementRelic.WideAnvil | PlacementRelic.ChainFuse);
+                    if (newRelics != PlacementRelic.None && battle != null && battle.player != null)
+                    {
+                        string label = PlacementHighlight.NamesFor(newRelics);
+                        FloatingDamage.SpawnLabel(battle.player.transform.position + Vector3.up * 6f,
+                            label, new Color(1f, 0.78f, 0.35f), 0.58f);
+                    }
+                }
+                colorFall = matchBlocks.Count > 0;
+                if (colorFall)
                     ApplyGravity();
                 else
                     ApplyBlockGravity();
@@ -261,7 +377,9 @@ public partial class BlockGrid
 
             Debug.Log($"💣 폭탄 {bombCount}개 자동 폭발 → {blastCells.Count}칸 파괴");
             AudioManager.Play(GameSound.Bomb);
+            int before = playerStats.chargeStacks;
             playerStats.AddCharge(bombCount * playerStats.chargePerBomb);
+            if (playerStats.chargeStacks > before) _placementRelics |= PlacementRelic.BlastCell;
 
             foreach (Vector2Int cell in blastCells)
             {

@@ -43,7 +43,11 @@ public class BattleManager : MonoBehaviour
         yield return WaitAnimDone(player.animator, heavyPlayed ? playerHeavyAttackState : playerAttackState);   // 공격 모션 끝까지
 
         if (finalDamage > 0 && HasLivingMonster())
+        {
+            float before = currentMonster.CurrentHp;
             currentMonster.TakeDamage(finalDamage);
+            ctx.damageDealt = before - currentMonster.CurrentHp;
+        }
 
         // 몬스터 피격 연출 끝까지 (죽으면 즉시 통과)
         yield return new WaitWhile(() => HasLivingMonster() && currentMonster.IsHitReacting);

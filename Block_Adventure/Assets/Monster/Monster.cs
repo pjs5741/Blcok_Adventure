@@ -16,6 +16,7 @@ public partial class Monster : MonoBehaviour
     protected MonsterIntent[] _intentPool;        // 이 몹이 쓰는 패턴 풀 (프로필에서 주입, 가중치는 중복으로)
     protected ShapeDrop[] _rewardShapes;          //--- 2026-06-30 보상 카드 모양 드랍 가중치
     public ShapeDrop[] RewardShapes => _rewardShapes;
+    public bool LeavesResidue { get; private set; }
     protected Color _baseColor = Color.white;     // 외형 기본색 (피격 연출 후 복귀용)
     protected bool _hitting = false;              // 피격 연출 중 (독 펄스보다 우선)
     public bool IsHitReacting => _hitting;        //--- 2026-06-30 피격 모션 진행 중 여부 (공격 후 중력 대기용)
@@ -116,12 +117,13 @@ public partial class Monster : MonoBehaviour
         _canEnrage = p.enrage;   //--- 2026-07-09 광폭화 가능 여부(보스)
         _isMirrorGuardian = p.mirrorGuardian;
         _codexId = p.codexId;
+        LeavesResidue = p.leavesResidue;
         if (!string.IsNullOrEmpty(p.name)) gameObject.name = p.name;
 
         var controller = string.IsNullOrEmpty(p.animPath) ? null : Resources.Load<RuntimeAnimatorController>(p.animPath);
         bool hasArt = controller != null && animator != null;
         if (animator != null) animator.runtimeAnimatorController = hasArt ? controller : _originalController;
-        _profileColor = hasArt ? Color.white : p.tint;
+        _profileColor = hasArt && !p.tintArt ? Color.white : p.tint;
         _profileScale = _originalScale * (hasArt ? p.artScale : 1f);
         _profilePosition = _originalPosition + (hasArt || _isMirrorGuardian ? Vector3.up * p.spawnYOffset : Vector3.zero);
         RestoreAppearance();

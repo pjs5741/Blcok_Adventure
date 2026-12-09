@@ -17,7 +17,7 @@ public class TutorialOverlay : MonoBehaviour
          "A / S :  회전\n" +
          "Space :  즉시 내려놓기\n" +
          "C  :  홀드 (예비주머니 유물 필요)\n" +
-         "V  :  주머니의 일회성 블록 꺼내기\n" +
+         "V  :  아이템 주머니에서 일회성 블록 꺼내기\n" +
          "C와 V는 한 턴에 합쳐 한 번만 사용할 수 있어요."),
 
         ("공격 방법",

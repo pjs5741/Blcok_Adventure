@@ -9,7 +9,7 @@ public sealed class ShapeMiniView : MonoBehaviour
     float _diameter;
     float _occupancy;
 
-    public static void Build(RectTransform host, string shape, int colorID, float occupancy = 0.85f)
+    public static void Build(RectTransform host, string shape, int colorID, float occupancy = 0.85f, bool showIcons = false)
     {
         var prefab = Resources.Load<GameObject>($"Block/{shape}")
             ?? Resources.Load<GameObject>($"RewardBlock/{shape}");
@@ -27,12 +27,21 @@ public sealed class ShapeMiniView : MonoBehaviour
         }
         Vector2 center = (min + max) * 0.5f;
         float radius = 0f;
+        var iconSprite = showIcons ? BlockColors.Icon(colorID) : null;
         foreach (Transform cell in prefab.transform)
         {
             Vector2 offset = new Vector2(Mathf.Round(cell.localPosition.x), Mathf.Round(cell.localPosition.y)) - center;
             radius = Mathf.Max(radius, new Vector2(Mathf.Abs(offset.x) + 0.5f, Mathf.Abs(offset.y) + 0.5f).magnitude);
             var image = UIBuilder.Image(host, "Cell", BlockColors.Get(colorID));
             image.raycastTarget = false;
+            if (iconSprite != null)
+            {
+                var icon = UIBuilder.Image(image.transform, "Effect", Color.white);
+                icon.sprite = iconSprite;
+                icon.preserveAspect = true;
+                icon.raycastTarget = false;
+                UIBuilder.SetAnchors(icon.rectTransform, Vector2.one * 0.15f, Vector2.one * 0.85f);
+            }
             view._cells.Add((image.rectTransform, offset));
         }
         view._diameter = radius * 2f;

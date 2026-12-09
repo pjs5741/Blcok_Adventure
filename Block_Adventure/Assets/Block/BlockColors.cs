@@ -8,12 +8,13 @@ public static class BlockColors
     public const int Gold = 98;
     public const int Gray = 99;
     public const int TimeBomb = 97;   //--- 2026-07-09 시한폭탄 (몬스터 패턴)
+    public const int Bomb = 5;
     public const int Charge = 6;
     public const int LineCutter = 7;
     public const string LineCutterShape = "Block_I";
     public const int MinEffect = 1, MaxEffect = Charge;   // 카드/스폰에 쓰이는 효과 색 범위
 
-    public static bool IsConsumable(int id) => id is 5 or LineCutter;
+    public static bool IsConsumable(int id) => id is Bomb or LineCutter;
 
     public static Color Get(int id)
     {
@@ -48,7 +49,7 @@ public static class BlockColors
         4 => $"몬스터가 공격할 때 방패 {Tuning.ShieldPerDelay}스택을 소모할 때마다 공격을 1턴 미룬다.",
         5 => "놓으면 주변 1칸을 파괴한다. 폭발로 지운 일반 블록은 공격이나 상태 효과를 발동하지 않는다.",
         Charge => $"제거 시 충전을 쌓는다(최대 {PlayerStats.MaxCharge}). 가로줄을 채워 지우면 기존 충전을 모두 써서 개당 피해 {PlayerStats.DamagePerCharge}를 준다.",
-        LineCutter => "눕혀서 놓으면 세로 한 줄, 세워서 놓으면 가로 한 줄을 지운다. 절단 효과 자체는 가로줄 완성으로 세지 않는다.",
+        LineCutter => "눕혀서 놓으면 세로 4줄, 세워서 놓으면 가로 4줄을 동시에 지운다. 절단 효과 자체는 가로줄 완성으로 세지 않는다.",
         Gold => "줄 클리어/폭탄으로 깨면 골드를 준다.",
         Gray => "색 매칭에 참여하지 않는다. 줄 제거, 폭탄, 절단으로 지울 수 있고, 지워져도 공격 피해를 주지 않는다.",
         TimeBomb => "컬러 블록이 섞인 가로줄을 지우거나 일반 폭탄으로 해체한다. 시간이 지나면 터져 주변 색 블록을 회색으로 바꾼다.",

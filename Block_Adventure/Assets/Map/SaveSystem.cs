@@ -96,6 +96,7 @@ public static class SaveSystem
 
         GameEvents.Reset();
         Run.stats = data.stats;
+        Run.stats.bestPlacement ??= new PlacementHighlight();
         Run.RestoreBlocks(data.deck, data.pocket);
         Run.mapState = MapState.GenerateRandom(data.mapSeed, includeMirrorGuardian: true,
             generationVersion: data.mapGenerationVersion);

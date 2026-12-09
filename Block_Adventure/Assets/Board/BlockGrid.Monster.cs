@@ -695,11 +695,10 @@ public partial class BlockGrid
         var cameraShake = cam != null ? cam.GetComponent<CameraShake>() : null;
         Vector3 camStart = cameraShake != null ? cameraShake.Position
             : cam != null ? cam.transform.position : Vector3.zero;
-        float camZ = camStart.z;
-        Vector3 camEnd = new Vector3((data.height - 1) / 2f, (data.width - 1) / 2f, camZ);
         float cameraSizeStart = cam != null ? cam.orthographicSize : 0f;
-        float cameraSizeEnd = cam != null && bgComp != null
-            ? bgComp.CameraSizeForBoard(data.height, data.width, cam) : cameraSizeStart;
+        var fallbackCenter = new Vector3((data.height - 1) * 0.5f, (data.width - 1) * 0.5f, camStart.z);
+        var cameraEnd = cam != null && bgComp != null
+            ? bgComp.CameraFrameForBoard(data.height, data.width, cam) : (position: fallbackCenter, size: cameraSizeStart);
         if (bgComp != null) bgComp.BeginFramePivot(root.transform);
 
         // ① 예고: 삐걱 흔들림 (넘어질 때만 — 원복은 예고 없이 부드럽게 일어남)
@@ -725,10 +724,10 @@ public partial class BlockGrid
             float lin = Mathf.Clamp01(t);
             float e = Mathf.Clamp01((ccw ? fx.pivotFallCurve : fx.pivotRiseCurve).Evaluate(lin));
             root.transform.rotation = Quaternion.Euler(0, 0, Mathf.Lerp(0f, eAng, e));
-            Vector3 cameraPosition = Vector3.Lerp(camStart, camEnd, Mathf.SmoothStep(0f, 1f, lin));
+            Vector3 cameraPosition = Vector3.Lerp(camStart, cameraEnd.position, Mathf.SmoothStep(0f, 1f, lin));
             if (cameraShake != null) cameraShake.SetPosition(cameraPosition);
             else if (cam != null) cam.transform.position = cameraPosition;
-            if (cam != null) cam.orthographicSize = Mathf.Lerp(cameraSizeStart, cameraSizeEnd, Mathf.SmoothStep(0f, 1f, lin));
+            if (cam != null) cam.orthographicSize = Mathf.Lerp(cameraSizeStart, cameraEnd.size, Mathf.SmoothStep(0f, 1f, lin));
             yield return null;
         }
 

@@ -17,9 +17,9 @@ public static class CharacterBuilds
     static readonly int[] AdventurerColors = { 1, 4, 1, 4, 1, 4, 1, 4 };
     static readonly int[] SmithColors = { 1, BlockColors.Charge, 4, BlockColors.Charge, 1, 4, 1, 4 };
     static readonly int[] AlchemistColors = { 1, 3, 1, 2, 4, 3, 1, 2 };
-    static readonly int[] AdventurerOffers = { 1, 4, 5 };
-    static readonly int[] SmithOffers = { 1, 4, 5, BlockColors.Charge };
-    static readonly int[] AlchemistOffers = { 1, 2, 3, 4, 5 };
+    static readonly int[] AdventurerOffers = { 1, 4 };
+    static readonly int[] SmithOffers = { 1, 4, BlockColors.Charge };
+    static readonly int[] AlchemistOffers = { 1, 2, 3, 4 };
 
     static int[] OfferColors(PlayerCharacter character) => character switch
     {
@@ -29,12 +29,19 @@ public static class CharacterBuilds
     };
 
     public static bool CanOfferColor(PlayerCharacter character, int color) =>
-        color == BlockColors.LineCutter || System.Array.IndexOf(OfferColors(character), color) >= 0;
+        BlockColors.IsConsumable(color) || System.Array.IndexOf(OfferColors(character), color) >= 0;
 
     public static int RollOfferColor(PlayerCharacter character, string shape)
     {
         if (shape == BlockColors.LineCutterShape && Random.value < 0.35f)
             return BlockColors.LineCutter;
+        var pool = OfferColors(character);
+        int index = Random.Range(0, pool.Length + 1);
+        return index == pool.Length ? BlockColors.Bomb : pool[index];
+    }
+
+    public static int RollDeckOfferColor(PlayerCharacter character)
+    {
         var pool = OfferColors(character);
         return pool[Random.Range(0, pool.Length)];
     }

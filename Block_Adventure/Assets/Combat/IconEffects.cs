@@ -20,14 +20,31 @@ public static class IconEffects
         if (ctx.burnStacks > 0)
         {
             int stacks = ctx.burnStacks * Tuning.BurnStacksPerBlock;
-            if (target.PoisonStacks > 0) stacks += stats.burnAgainstPoison;
+            if (target.PoisonStacks > 0 && stats.burnAgainstPoison > 0)
+            {
+                stacks += stats.burnAgainstPoison;
+                ctx.relics |= PlacementRelic.Still;
+            }
             target.ApplyBurn(stacks);
         }
 
-        stats.shieldStacks += ctx.shieldCleared;
-        if (ctx.poisonStacks > 0 && ctx.shieldCleared > 0)
-            stats.shieldStacks += stats.shieldFromPoisonClear;
+        if (ctx.followsColorFall && stats.chainFuseBurn > 0)
+        {
+            target.ApplyBurn(stats.chainFuseBurn);
+            ctx.relics |= PlacementRelic.ChainFuse;
+        }
 
-        return spent * (PlayerStats.DamagePerCharge + stats.bonusDamagePerCharge);
+        int anvil = spent > 0 && ctx.lineClearCount >= 2 ? stats.wideAnvilDamagePerCharge : 0;
+        if (anvil > 0) ctx.relics |= PlacementRelic.WideAnvil;
+        if (spent > 0 && stats.bonusDamagePerCharge > 0) ctx.relics |= PlacementRelic.TemperedEdge;
+
+        stats.shieldStacks += ctx.shieldCleared;
+        if (ctx.poisonStacks > 0 && ctx.shieldCleared > 0 && stats.shieldFromPoisonClear > 0)
+        {
+            stats.shieldStacks += stats.shieldFromPoisonClear;
+            ctx.relics |= PlacementRelic.FilterFlask;
+        }
+
+        return spent * (PlayerStats.DamagePerCharge + stats.bonusDamagePerCharge + anvil);
     }
 }

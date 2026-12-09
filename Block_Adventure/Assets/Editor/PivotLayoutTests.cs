@@ -67,16 +67,28 @@ namespace BlockAdventure.Tests
         [UnityTest]
         public IEnumerator RepeatedPivotRestoresCameraActorsAndEveryCell()
         {
-            Vector3 cameraHome = _camera.transform.position;
+            var spawner = new GameObject("PivotLayoutSpawner").AddComponent<BlockSpawner>();
+            spawner.myGrid = _grid;
+            _grid.spawner = spawner;
+            spawner.RefreshSwapSlots();
             Vector3 playerHome = _player.transform.position;
             Vector3 monsterHome = _monster.transform.position;
             float bossGap = monsterHome.x - (_grid.data.width - 1);
-            float cameraSize = _camera.orthographicSize;
-            AssertBoardFrame();
-            Capture("before");
-
             for (int cycle = 0; cycle < 2; cycle++)
             {
+                _camera.aspect = cycle == 0 ? 16f / 9f : 4f / 3f;
+                yield return null;
+                yield return null;
+                Vector3 cameraHome = _camera.transform.position;
+                float cameraSize = _camera.orthographicSize;
+                if (cycle == 0)
+                {
+                    Assert.That(cameraSize, Is.LessThanOrEqualTo(15.6f), "larger board in a wide browser");
+                    Capture("before");
+                }
+                AssertBoardFrame();
+                AssertSwapSlotsFit(spawner.transform);
+                AssertCellsMatchData();
                 var original = (Transform[,])_grid.data.gridArray.Clone();
                 _grid.ApplyPivot(1);
                 yield return WaitForPivot();
@@ -88,6 +100,7 @@ namespace BlockAdventure.Tests
                 Assert.That(_monster.transform.position.x - (_grid.data.width - 1),
                     Is.EqualTo(bossGap).Within(0.002f), "boss must keep its original distance from the board edge");
                 AssertBossVisible();
+                AssertSwapSlotsFit(spawner.transform);
                 AssertCellsMatchData();
                 AssertBoardFrame();
                 var rotated = (Transform[,])_grid.data.gridArray.Clone();
@@ -115,6 +128,7 @@ namespace BlockAdventure.Tests
                 AssertPivotFlow(rotated, _grid.data.gridArray, ccw: false);
                 AssertCellsMatchData();
                 AssertBoardFrame();
+                AssertSwapSlotsFit(spawner.transform);
                 Capture("restored-" + cycle);
             }
             if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("BLOCK_BOARD_PREVIEW")))
@@ -294,9 +308,29 @@ namespace BlockAdventure.Tests
         static void AssertPosition(Vector3 actual, Vector3 expected, string label) =>
             Assert.That(Vector3.Distance(actual, expected), Is.LessThan(0.002f), label);
 
+        void AssertSwapSlotsFit(Transform spawner)
+        {
+            var hold = (RectTransform)spawner.Find("HoldSlot");
+            var pocket = (RectTransform)spawner.Find("PocketSlot");
+            var corners = new Vector3[4];
+            foreach (var slot in new[] { hold, pocket })
+            {
+                slot.GetWorldCorners(corners);
+                Assert.That(corners[0].x, Is.GreaterThan(_grid.data.width - 0.5f), "slot clears the board edge");
+                Assert.That(corners[2].x - corners[0].x, Is.EqualTo(4.6f).Within(0.01f), "larger slot");
+                foreach (Vector3 corner in corners)
+                {
+                    Vector3 viewport = _camera.WorldToViewportPoint(corner);
+                    Assert.That(viewport.x, Is.InRange(0f, 1f));
+                    Assert.That(viewport.y, Is.InRange(0f, 1f));
+                }
+            }
+            Assert.That(hold.position.y - pocket.position.y, Is.GreaterThan(4.6f), "slots have a visible gap");
+        }
+
         void AssertBossVisible()
         {
-            Bounds bounds = _monster.GetComponent<SpriteRenderer>().bounds;
+            Bounds bounds = Background.VisibleSpriteBounds(_monster.GetComponent<SpriteRenderer>());
             Vector3 min = _camera.WorldToViewportPoint(bounds.min);
             Vector3 max = _camera.WorldToViewportPoint(bounds.max);
             Assert.That(min.x, Is.GreaterThanOrEqualTo(0f), "boss left edge");

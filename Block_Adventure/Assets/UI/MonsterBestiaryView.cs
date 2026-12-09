@@ -106,12 +106,14 @@ public sealed class MonsterBestiaryView : MonoBehaviour
         var profile = _profiles[index];
         bool seen = MonsterBestiary.HasEncountered(profile.codexId);
         _monsterName.text = seen ? profile.name : "미발견";
-        _portrait.sprite = seen ? Resources.Load<Sprite>("Bestiary/" + profile.codexId) : null;
+        _portrait.sprite = seen ? Resources.Load<Sprite>("Bestiary/" + (profile.leavesResidue ? "zombie" : profile.codexId)) : null;
+        _portrait.color = profile.leavesResidue ? profile.tint : Color.white;
         _portrait.enabled = _portrait.sprite != null;
 
         var intents = MonsterBestiary.PatternsFor(profile);
         var observed = intents.FindAll(intent => MonsterBestiary.HasObserved(profile.codexId, intent));
         _discovery.text = seen ? $"관찰한 패턴 {observed.Count} / {intents.Count}" : "전투에서 만나면 기록돼요";
+        if (seen && profile.leavesResidue) _discovery.text = "표시된 블록은 처치 전에 지우면 잔해가 남지 않는다";
         if (observed.Count == 0)
         {
             _patternName.text = "관찰 기록";

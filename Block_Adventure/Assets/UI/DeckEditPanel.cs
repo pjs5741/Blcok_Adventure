@@ -10,6 +10,7 @@ public class DeckEditPanel : MonoBehaviour
     private bool _viewOnly;
     private System.Collections.Generic.List<(string shape, int color)> _entries;  // 지정 리스트(안쓴/쓴 카드). null이면 Run.deck 전체
     private string _titleOverride;
+    private System.Action<DeckEntry> _onSelected;
     private System.Action _onChanged;
     private RectTransform _grid;
     private readonly System.Collections.Generic.List<RectTransform> _cards = new();
@@ -32,6 +33,14 @@ public class DeckEditPanel : MonoBehaviour
         _entries = entries;
         _titleOverride = title;
         _viewOnly = true;
+        Build(canvas);
+        Rebuild();
+    }
+
+    public void OpenSelection(Transform canvas, string title, System.Action<DeckEntry> onSelected)
+    {
+        _titleOverride = title;
+        _onSelected = onSelected;
         Build(canvas);
         Rebuild();
     }
@@ -82,7 +91,14 @@ public class DeckEditPanel : MonoBehaviour
     // 카드 본문은 제거에 쓰고, 밑줄 키워드는 설명을 연다.
     void MakeCard(string shape, int colorID, int removeIdx)
     {
-        UnityEngine.Events.UnityAction onClick = removeIdx >= 0 ? (() => TryRemove(removeIdx)) : (UnityEngine.Events.UnityAction)null;
+        UnityEngine.Events.UnityAction onClick = removeIdx >= 0 ? (() =>
+        {
+            if (_onSelected == null) { TryRemove(removeIdx); return; }
+            if (removeIdx >= Run.deck.Count) return;
+            var selected = Run.deck[removeIdx];
+            Close();
+            _onSelected(selected);
+        }) : null;
         var btn = UIBuilder.Button(_grid, "Card", null, 0, onClick, new Color(0.12f, 0.13f, 0.17f));
         var slot = (RectTransform)btn.transform;
         _cards.Add(slot);

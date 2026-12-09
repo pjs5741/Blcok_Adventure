@@ -13,6 +13,9 @@ public class PlayerStats
     public int chargePerGuard;
     public int chargePerBomb;
     public int bonusDamagePerCharge;
+    public int wideAnvilDamagePerCharge;
+    public int chainFuseBurn;
+    public PlacementHighlight bestPlacement = new();
     public int burnAgainstPoison;
     public int shieldFromPoisonClear;
 
@@ -34,5 +37,42 @@ public class PlayerStats
         shieldStacks = 0;
         buffAttack = 0f;
         chargeStacks = character == PlayerCharacter.Smith ? CharacterBuilds.StartingCharge : 0;
+    }
+}
+
+[System.Serializable]
+public sealed class PlacementHighlight
+{
+    public int chain, lines, damage;
+    public PlacementRelic relics;
+
+    public void Consider(int chain, int lines, float damage, PlacementRelic relics)
+    {
+        int dealt = UnityEngine.Mathf.RoundToInt(damage);
+        if (chain == 0 && lines == 0) return;
+        if (dealt < this.damage || (dealt == this.damage &&
+            (chain < this.chain || (chain == this.chain && lines <= this.lines)))) return;
+        this.chain = chain;
+        this.lines = lines;
+        this.damage = dealt;
+        this.relics = relics;
+    }
+
+    public bool HasPlacement => chain > 0 || lines > 0;
+
+    public string RelicNames => NamesFor(relics);
+
+    public static string NamesFor(PlacementRelic effects)
+    {
+        var names = new System.Collections.Generic.List<string>();
+        if (effects.HasFlag(PlacementRelic.WideAnvil)) names.Add("넓은 모루");
+        if (effects.HasFlag(PlacementRelic.ChainFuse)) names.Add("연쇄 도화선");
+        if (effects.HasFlag(PlacementRelic.TemperedEdge)) names.Add("담금질 칼날");
+        if (effects.HasFlag(PlacementRelic.Still)) names.Add("증류기");
+        if (effects.HasFlag(PlacementRelic.FilterFlask)) names.Add("여과 약병");
+        if (effects.HasFlag(PlacementRelic.StarChain)) names.Add("성좌의 사슬");
+        if (effects.HasFlag(PlacementRelic.GlassHeart)) names.Add("유리 심장");
+        if (effects.HasFlag(PlacementRelic.BlastCell)) names.Add("폭발 전지");
+        return string.Join(" · ", names);
     }
 }

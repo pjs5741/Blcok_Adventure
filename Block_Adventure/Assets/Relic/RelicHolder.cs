@@ -25,6 +25,7 @@ public class RelicHolder : MonoBehaviour
         Run.ownedRelics.Add(relic);
         relic.OnAcquire(stats);
         SpawnIcon(relic);
+        if (relic is Relic_Hold or Relic_Clairvoyance) GameManager.Instance?.spawner?.RefreshVisuals();
         Debug.Log($"⚔ 유물 획득: {relic.Name} - {relic.Description}");
     }
 
