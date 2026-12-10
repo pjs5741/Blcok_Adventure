@@ -125,14 +125,24 @@ namespace BlockAdventure.Tests
                 Assert.That(canvas.transform.Find("CharacterSelect"), Is.Null);
 
                 newGame.onClick.Invoke();
-                var smith = canvas.transform.Find("CharacterSelect/Character_Smith/Select");
+                var selection = canvas.transform.Find("CharacterSelect");
+                var smith = selection.Find("Character_Smith/Select");
                 smith.GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                Assert.That(selection.gameObject.activeInHierarchy, Is.True, "character selection covers the title until the map loads");
+                Assert.That(selection.GetComponent<CanvasGroup>().interactable, Is.False);
+                var alchemist = selection.Find("Character_Alchemist/Select");
+                alchemist.GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
                 float deadline = Time.realtimeSinceStartup + 5f;
                 while (SceneManager.GetActiveScene().name != "MapScene" && Time.realtimeSinceStartup < deadline)
                     yield return null;
                 yield return null;
                 Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo("MapScene"));
                 Assert.That(Run.stats.character, Is.EqualTo(PlayerCharacter.Smith));
+                var firstNode = GameObject.Find("Node_0");
+                Assert.That(firstNode.GetComponent<UnityEngine.UI.Button>().interactable, Is.True);
+                Assert.That(firstNode.transform.Find("Label").GetComponent<UnityEngine.UI.Text>().text, Is.EqualTo("전투"));
+                Assert.That(firstNode.transform.Find("Icon").GetComponent<UnityEngine.UI.Image>().sprite,
+                    Is.EqualTo(Resources.Load<Sprite>("MapNodes/Battle")));
                 Assert.That(Run.deck.Count(entry => entry.colorID == BlockColors.Charge), Is.EqualTo(2));
                 Assert.That(SaveSystem.Load(), Is.True);
                 Assert.That(Run.stats.character, Is.EqualTo(PlayerCharacter.Smith));

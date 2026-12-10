@@ -50,7 +50,7 @@ public class MapState
         var s = new MapState { generationVersion = generationVersion };
         s.seed = seed;   //--- 2026-07-01 세이브 재현용
 
-        const int numLayers = 7;            // 0 = Start, numLayers-1 = Boss
+        const int numLayers = 7;            // 0 = Battle, numLayers-1 = Boss
         const float ySpacing = 140f;        // 레이어 간 세로 간격
         const float xSpacing = 200f;        // 같은 레이어 노드 간 가로 간격
         int bossLayer = numLayers - 1;
@@ -69,7 +69,7 @@ public class MapState
         {
             layerNodeIds[L] = new List<int>();
             int k = counts[L];
-            //--- 2026-07-03 가로 배치: 레이어=가로축(좌→우, START 왼쪽 / 보스 오른쪽), 같은 레이어=세로 분산
+            //--- 2026-07-03 가로 배치: 레이어=가로축(좌→우, 첫 전투 왼쪽 / 보스 오른쪽), 같은 레이어=세로 분산
             float x = (L - (numLayers - 1) / 2f) * xSpacing;
             for (int idx = 0; idx < k; idx++)
             {
@@ -176,7 +176,7 @@ public class MapState
 
     static void AssignTypes(MapState s, List<int>[] layerNodeIds, System.Random rng, int bossLayer)
     {
-        foreach (var id in layerNodeIds[0]) s.GetNode(id).type = NodeType.Start;
+        foreach (var id in layerNodeIds[0]) s.GetNode(id).type = NodeType.Battle;
         foreach (var id in layerNodeIds[bossLayer]) s.GetNode(id).type = NodeType.Boss;
 
         int preBoss = bossLayer - 1;
@@ -245,7 +245,7 @@ public class MapState
         //          \         /
         //           [0 Start]
         var s = new MapState();
-        s.nodes.Add(new MapNode { id = 0, type = NodeType.Start, layer = 0, uiPosition = new Vector2(0, -300), nextNodeIds = new List<int>{1, 2} });
+        s.nodes.Add(new MapNode { id = 0, type = NodeType.Battle, layer = 0, uiPosition = new Vector2(0, -300), nextNodeIds = new List<int>{1, 2} });
         s.nodes.Add(new MapNode { id = 1, type = NodeType.Rest, layer = 1, uiPosition = new Vector2(-200, -100), nextNodeIds = new List<int>{3, 4} });
         s.nodes.Add(new MapNode { id = 2, type = NodeType.Battle, layer = 1, uiPosition = new Vector2(200, -100), nextNodeIds = new List<int>{4, 5} });
         s.nodes.Add(new MapNode { id = 3, type = NodeType.Battle, layer = 2, uiPosition = new Vector2(-300, 100), nextNodeIds = new List<int>{6} });

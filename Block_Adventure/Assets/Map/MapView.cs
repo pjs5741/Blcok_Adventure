@@ -53,7 +53,7 @@ public sealed class MapView
         ScrollToCurrent(state);
     }
 
-    // 현재 노드(진행 위치)가 뷰포트 중앙에 오도록 스크롤. 시작 전이면 START(레이어0).
+    // 현재 노드(진행 위치)가 뷰포트 중앙에 오도록 스크롤. 시작 전이면 첫 전투(레이어0).
     void ScrollToCurrent(MapState state)
     {
         var scroll = _panel.GetComponent<ScrollRect>();
@@ -139,10 +139,11 @@ public sealed class MapView
         if (isAvailable)
             btn.onClick.AddListener(() => _onNodeClicked(node));
 
-        if (!_nodeIcons.TryGetValue(node.type, out Sprite sprite))
+        var displayType = node.type == NodeType.Start ? NodeType.Battle : node.type;
+        if (!_nodeIcons.TryGetValue(displayType, out Sprite sprite))
         {
-            sprite = Resources.Load<Sprite>($"MapNodes/{node.type}");
-            _nodeIcons.Add(node.type, sprite);
+            sprite = Resources.Load<Sprite>($"MapNodes/{displayType}");
+            _nodeIcons.Add(displayType, sprite);
         }
 
         var hitArea = go.GetComponent<Image>();
@@ -151,7 +152,7 @@ public sealed class MapView
 
         Color labelColor = isAvailable ? new Color(1f, 0.88f, 0.56f)
             : isCompleted ? new Color(0.66f, 0.72f, 0.76f) : new Color(0.83f, 0.87f, 0.92f);
-        var label = UIBuilder.Text(rt, "Label", node.mirrorGuardian ? "거울 보스" : GetNodeLabel(node.type), 29, labelColor, TextAnchor.MiddleCenter);
+        var label = UIBuilder.Text(rt, "Label", node.mirrorGuardian ? "거울 보스" : GetNodeLabel(displayType), 29, labelColor, TextAnchor.MiddleCenter);
         label.raycastTarget = false;
         label.horizontalOverflow = HorizontalWrapMode.Overflow;
         label.gameObject.AddComponent<Shadow>().effectColor = new Color(0.02f, 0.03f, 0.05f, 1f);
@@ -186,7 +187,6 @@ public sealed class MapView
     {
         switch (type)
         {
-            case NodeType.Start: return "START";
             case NodeType.Battle: return "전투";
             case NodeType.Elite: return "엘리트";
             case NodeType.Shop: return "상점";

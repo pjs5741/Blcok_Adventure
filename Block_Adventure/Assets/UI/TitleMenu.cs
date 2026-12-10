@@ -101,23 +101,25 @@ public class TitleMenu : MonoBehaviour
         Run.StartNew(character);
         Run.lastResult = RunResult.None;
         SaveSystem.Save();
-        SceneManager.LoadScene("MapScene");
+        SceneManager.LoadSceneAsync("MapScene");
     }
 
     void OnCoop() => ChooseCharacter(character =>
     {
         CoopSession.Reset();
         new GameObject("CoopLobby").AddComponent<CoopLobby>().Begin(_canvas, character);
+        CloseCharacterSelect();
     });
 
     void ChooseCharacter(System.Action<PlayerCharacter> start)
     {
         if (_characterSelect != null) return;
-        _characterSelect = UIBuilder.NewUI("CharacterSelect", _canvas, typeof(RectTransform), typeof(Image));
+        _characterSelect = UIBuilder.NewUI("CharacterSelect", _canvas, typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
         UIBuilder.Stretch((RectTransform)_characterSelect.transform);
-        _characterSelect.GetComponent<Image>().color = new Color(0.035f, 0.06f, 0.08f, 0.96f);
+        _characterSelect.GetComponent<Image>().color = new Color(0.035f, 0.06f, 0.08f);
 
         var panel = _characterSelect.transform;
+        var selection = _characterSelect.GetComponent<CanvasGroup>();
         UIBuilder.ChildText(panel, "Heading", new Vector2(0.15f, 0.76f), new Vector2(0.85f, 0.90f),
             "캐릭터 선택", 55, new Color(1f, 0.85f, 0.42f));
 
@@ -141,7 +143,8 @@ public class TitleMenu : MonoBehaviour
                 CharacterBuilds.Description(character), 25, Color.white);
             var select = UIBuilder.Button(card.transform, "Select", "선택", 32, () =>
             {
-                CloseCharacterSelect();
+                if (!selection.interactable) return;
+                selection.interactable = false;
                 start(character);
             }, Color.Lerp(new Color(0.20f, 0.32f, 0.36f), tint, 0.16f));
             UIBuilder.SetAnchors((RectTransform)select.transform, new Vector2(0.12f, 0.08f), new Vector2(0.88f, 0.25f));

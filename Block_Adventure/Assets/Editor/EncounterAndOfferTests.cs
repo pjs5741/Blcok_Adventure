@@ -19,7 +19,8 @@ namespace BlockAdventure.Tests
                 Assert.That(map.nodes.Count(IsNormal), Is.LessThanOrEqualTo(10));
                 Assert.That(map.nodes.Count(node => node.type == NodeType.Event), Is.LessThanOrEqualTo(3));
                 Assert.That(map.nodes.Count(node => node.type == NodeType.Elite), Is.LessThanOrEqualTo(2));
-                Assert.That(map.GetNode(0).type, Is.EqualTo(NodeType.Start));
+                Assert.That(map.GetNode(0).type, Is.EqualTo(NodeType.Battle));
+                Assert.That(map.GetAvailableNextNodes(), Is.EqualTo(new[] { 0 }));
                 CheckRoutes(map, 0, 0, 0, 0);
                 foundLegacyMapAboveBudget |= legacy.nodes.Count(IsNormal) > 10
                     || legacy.nodes.Count(node => node.type == NodeType.Event) > 3
